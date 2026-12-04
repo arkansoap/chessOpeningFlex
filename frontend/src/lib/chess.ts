@@ -1,5 +1,5 @@
 import { Chess, type Square } from "chess.js";
-import type { Evaluation } from "../types";
+import type { Evaluation } from "../api/types";
 
 export interface LinePosition {
   fen: string;

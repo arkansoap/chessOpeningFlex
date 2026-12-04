@@ -6,17 +6,19 @@ const DATE_TIME = new Intl.DateTimeFormat("fr-FR", {
   minute: "2-digit",
 });
 
-/** The API sends naive UTC timestamps. */
-function parse(iso: string): Date {
-  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`);
-}
-
+/** The API sends ISO timestamps with their offset; they are shown in the device's time zone. */
 export function formatDate(iso: string | null | undefined): string {
-  return iso ? DATE.format(parse(iso)) : "";
+  return iso ? DATE.format(new Date(iso)) : "";
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
-  return iso ? DATE_TIME.format(parse(iso)) : "";
+  return iso ? DATE_TIME.format(new Date(iso)) : "";
+}
+
+/** `YYYY-MM-DD` of a date in the device's time zone (`toISOString` would give the UTC day). */
+export function localDay(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
 export function percent(part: number, total: number): string {
@@ -40,3 +42,11 @@ export const PLATFORM_LABELS: Record<string, string> = {
   lichess: "Lichess",
   pgn: "PGN",
 };
+
+/** Delay before the next review at each level of the spaced repetition (backend: repertoire/srs.py). */
+export const LEVEL_LABELS = ["à apprendre", "4 h", "1 j", "3 j", "1 sem.", "2 sem.", "1 mois", "3 mois", "6 mois"];
+
+/** CSS suffix of a severity given by the API in French. */
+export function severityClass(severity: string): string {
+  return severity === "gaffe" ? "blunder" : severity === "erreur" ? "mistake" : "inaccuracy";
+}

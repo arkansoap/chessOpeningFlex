@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { EmptyState, ErrorNote, ResultBar } from "../../components/common";
-import { useAsync } from "../../hooks/useAsync";
+import { errorMessage } from "../../api/client";
+import { useOpenings } from "../../hooks/useExplorer";
 import { useSettings } from "../../hooks/useSettings";
 import { paramToLine } from "../../lib/chess";
-import { explorer as explorerApi } from "../../services/api";
 
 /** My results opening by opening; a row opens the tree at that opening. */
 export default function OpeningsSummary({ onOpen }: { onOpen: (line: string[]) => void }) {
   const { color, filters } = useSettings();
-  const openings = useAsync(() => explorerApi.openings(color, filters), [color, filters]);
+  const openings = useOpenings(color, filters);
   const [expanded, setExpanded] = useState<string | null>(null);
 
-  if (openings.error) return <ErrorNote message={openings.error} />;
+  if (openings.error) return <ErrorNote message={errorMessage(openings.error)} />;
   if (!openings.data) return <p className="muted">Chargement…</p>;
   if (openings.data.length === 0) {
     return (

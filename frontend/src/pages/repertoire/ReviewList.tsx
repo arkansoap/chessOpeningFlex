@@ -1,18 +1,18 @@
 import { Link } from "react-router-dom";
 import GameRow from "../../components/GameRow";
 import { EmptyState, ErrorNote } from "../../components/common";
-import { useAsync } from "../../hooks/useAsync";
+import { errorMessage } from "../../api/client";
+import { useReview } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { explorerLink, numberedMove } from "../../lib/chess";
 import { plural } from "../../lib/format";
-import { repertoire as repertoireApi } from "../../services/api";
 
 /** My latest games, each with the point where it left the repertoire. */
 export default function ReviewList() {
   const { color } = useSettings();
-  const review = useAsync(() => repertoireApi.review(color, 40), [color]);
+  const review = useReview(color, 40);
 
-  if (review.error) return <ErrorNote message={review.error} />;
+  if (review.error) return <ErrorNote message={errorMessage(review.error)} />;
   if (!review.data) return <p className="muted">Chargement…</p>;
   if (review.data.length === 0) {
     return <EmptyState title="Aucune partie avec cette couleur" />;

@@ -46,12 +46,15 @@ export function useChessEngine({
   debounceMs = 150,
 }: UseChessEngineOptions): UseChessEngineResult {
   const [analysis, setAnalysis] = useState<EngineAnalysis | null>(null);
-  const [status, setStatus] = useState<EngineStatus>("idle");
+  // State of the last search started; what is shown is derived from it below.
+  const [searchStatus, setSearchStatus] = useState<EngineStatus>("idle");
   const [error, setError] = useState<string | null>(null);
 
   // Tracks the position the latest results belong to, so that callbacks from a
   // search we already replaced are discarded instead of flashing on screen.
   const wantedFen = useRef<string | null>(null);
+  // Whether the worker is up: restarting it costs a WASM recompile ("loading").
+  const loaded = useRef(false);
   const engine = getEngine();
 
   useEffect(() => {
@@ -63,38 +66,35 @@ export function useChessEngine({
       // and the engine threads resident. Turning the analysis off is meant to
       // give those back. Re-enabling costs a WASM recompile of about a second.
       engine.destroy();
-      setAnalysis(null);
-      setStatus((prev) => (prev === "unavailable" ? prev : "idle"));
+      loaded.current = false;
       return;
     }
 
     if (!fen) {
       engine.stop();
-      setAnalysis(null);
-      setStatus((prev) => (prev === "unavailable" ? prev : "idle"));
       return;
     }
 
     let cancelled = false;
-    setAnalysis(null);
 
     const timer = setTimeout(() => {
-      setStatus((prev) => (prev === "ready" ? "analyzing" : "loading"));
+      setSearchStatus(loaded.current ? "analyzing" : "loading");
       engine
         .init()
         .then(() => {
+          loaded.current = true;
           if (cancelled || wantedFen.current !== fen) return;
           setError(null);
-          setStatus("analyzing");
+          setSearchStatus("analyzing");
           engine.analyse(fen, { multiPv, maxDepth }, (result) => {
             if (cancelled || wantedFen.current !== result.fen) return;
             setAnalysis(result);
-            if (result.finished) setStatus("ready");
+            if (result.finished) setSearchStatus("ready");
           });
         })
         .catch((err: unknown) => {
           if (cancelled) return;
-          setStatus("unavailable");
+          setSearchStatus("unavailable");
           setError(err instanceof Error ? err.message : String(err));
         });
     }, debounceMs);
@@ -109,11 +109,17 @@ export function useChessEngine({
   // does not leave an idle engine holding memory and threads.
   useEffect(() => () => engine.destroy(), [engine]);
 
+  // Derived rather than reset by hand: results of another position are simply not shown,
+  // and the engine is idle whenever there is nothing to analyse.
+  const active = enabled && Boolean(fen);
+  const current = active && analysis?.fen === fen ? analysis : null;
+  const status: EngineStatus = searchStatus === "unavailable" || active ? searchStatus : "idle";
+
   return {
-    lines: analysis?.lines ?? EMPTY,
-    depth: analysis?.depth ?? 0,
-    nps: analysis?.nps ?? null,
-    running: status === "analyzing" && !(analysis?.finished ?? false),
+    lines: current?.lines ?? EMPTY,
+    depth: current?.depth ?? 0,
+    nps: current?.nps ?? null,
+    running: status === "analyzing" && !(current?.finished ?? false),
     status,
     error,
     threaded: engine.threaded,

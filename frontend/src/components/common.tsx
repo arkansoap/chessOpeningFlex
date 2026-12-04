@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useSettings } from "../hooks/useSettings";
 import { TIME_CLASS_LABELS } from "../lib/format";
-import type { JobState } from "../types";
+import type { JobState } from "../api/types";
 
 /** Wins / draws / losses as a proportional bar, from my point of view. */
 export function ResultBar({ wins, draws, losses }: { wins: number; draws: number; losses: number }) {

@@ -1,98 +1,109 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Chess, type Square } from "chess.js";
+
+import { errorMessage } from "../api/client";
+import type { Scope } from "../api/training";
+import type { ActivityDay, RepertoireEntry } from "../api/types";
 import Board, { type PlayedMove } from "../components/Board";
 import { EmptyState, ErrorNote, PageHeader } from "../components/common";
-import { useAsync } from "../hooks/useAsync";
+import { useAnswer, useQuestion, useTrainingStats } from "../hooks/useTraining";
+import type { Draw } from "../hooks/useTraining";
 import { explorerLink, numbered, numberedMove, positionOf, squaresOf } from "../lib/chess";
-import { plural } from "../lib/format";
-import { errorMessage, training as trainingApi } from "../services/api";
-import type { Color, Question, RepertoireEntry } from "../types";
-import { LEVEL_LABELS } from "./repertoire/EntriesList";
+import { LEVEL_LABELS, localDay, plural } from "../lib/format";
 
-type Scope = Color | "any";
 type Phase = "asking" | "correct" | "wrong";
 
+/** My answer to one question, kept with the number of the draw it answers. */
+interface Answered {
+  draw: number;
+  correct: boolean;
+  /** The repertoire move, as the server returns it once I have answered. */
+  entry: RepertoireEntry;
+  /** The wrong move to flash on the board. */
+  wrongMove: PlayedMove | null;
+}
+
 const SCOPE_KEY = "chessopeningflex.training.scope";
+
+function storedScope(): Scope {
+  const stored = localStorage.getItem(SCOPE_KEY);
+  return stored === "white" || stored === "black" ? stored : "any";
+}
 
 /**
  * Training: the position appears, I play my repertoire move. A right answer
  * pushes the next review further away, a wrong one brings the move back soon.
  */
 export default function TrainingPage() {
-  const [scope, setScope] = useState<Scope>(
-    () => (localStorage.getItem(SCOPE_KEY) as Scope | null) ?? "any"
-  );
-  const [mode, setMode] = useState<"due" | "all">("due");
-  const [question, setQuestion] = useState<Question | null>(null);
-  const [remaining, setRemaining] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [phase, setPhase] = useState<Phase>("asking");
-  const [entry, setEntry] = useState<RepertoireEntry | null>(null);
-  const [wrongMove, setWrongMove] = useState<PlayedMove | null>(null);
+  const [draw, setDraw] = useState<Draw>(() => ({ n: 0, scope: storedScope(), mode: "due" }));
+  const [answered, setAnswered] = useState<Answered | null>(null);
   const [session, setSession] = useState({ asked: 0, correct: 0 });
-  const [error, setError] = useState<string | null>(null);
-  const stats = useAsync(() => trainingApi.stats(), [session.asked]);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const next = useQuestion(draw);
+  const stats = useTrainingStats();
+  const answer = useAnswer();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  const loadNext = useCallback(
-    async (exclude?: string) => {
-      clearTimeout(timer.current);
-      try {
-        const next = await trainingApi.next(scope, mode, exclude);
-        setQuestion(next.question);
-        setRemaining(next.remaining);
-        setPhase("asking");
-        setEntry(null);
-        setWrongMove(null);
-        setError(null);
-      } catch (e) {
-        setError(errorMessage(e));
-      } finally {
-        setLoaded(true);
-      }
-    },
-    [scope, mode]
-  );
+  const { scope, mode } = draw;
+  const question = next.data?.question ?? null;
+  const remaining = next.data?.remaining ?? 0;
+  // While the next question loads, the previous one stays on screen with its answer:
+  // the answer on screen is the one given to the draw on screen, never to another.
+  const mine = answered && answered.draw === next.data?.draw ? answered : null;
+  const phase: Phase = !mine ? "asking" : mine.correct ? "correct" : "wrong";
+  const entry = mine?.entry ?? null;
+  const wrongMove = mine?.wrongMove ?? null;
 
-  useEffect(() => {
+  /** Draws the next question, possibly with another scope or mode. */
+  const advance = (change: Partial<Omit<Draw, "n">> = {}) => {
+    clearTimeout(timer.current);
+    setDraw((d) => ({ ...d, exclude: undefined, ...change, n: d.n + 1 }));
+  };
+  const nextQuestion = () => advance({ exclude: question?.entry_id });
+  const changeScope = (chosen: Scope) => {
     try {
-      localStorage.setItem(SCOPE_KEY, scope);
+      localStorage.setItem(SCOPE_KEY, chosen);
     } catch {
       // Not remembered, nothing more.
     }
-    void loadNext();
-    return () => clearTimeout(timer.current);
-  }, [loadNext, scope]);
+    advance({ scope: chosen });
+  };
 
   const context = useMemo(() => (question ? positionOf(question.line) : null), [question]);
 
-  const submit = async (move: PlayedMove | null) => {
-    if (!question) return;
-    try {
-      const result = await trainingApi.answer(question.entry_id, move?.uci ?? "", move === null);
-      setEntry(result.entry);
-      setSession((s) => ({ asked: s.asked + 1, correct: s.correct + (result.correct ? 1 : 0) }));
-      if (result.correct) {
-        setPhase("correct");
-        timer.current = setTimeout(() => void loadNext(question.entry_id), result.entry.comment ? 2600 : 1100);
-      } else {
-        setPhase("wrong");
-        setWrongMove(move);
-      }
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+  /** `move` is what I played, or `null` when I asked to see the answer. */
+  const submit = (move: PlayedMove | null) => {
+    if (!question || !next.data || next.isPlaceholderData || answer.isPending) return;
+    const drawn = next.data.draw;
+    answer.mutate(
+      { entryId: question.entry_id, move: move?.uci ?? "", reveal: move === null },
+      {
+        onSuccess: (result) => {
+          setAnswered({
+            draw: drawn,
+            correct: result.correct,
+            entry: result.entry,
+            wrongMove: result.correct ? null : move,
+          });
+          setSession((s) => ({ asked: s.asked + 1, correct: s.correct + (result.correct ? 1 : 0) }));
+          if (result.correct) {
+            // Long enough to read the note, when there is one.
+            const delay = result.entry.comment ? 2600 : 1100;
+            timer.current = setTimeout(() => advance({ exclude: question.entry_id }), delay);
+          }
+        },
+      },
+    );
   };
 
   const handleMove = (move: PlayedMove) => {
-    if (!question) return;
     if (phase === "asking") {
-      void submit(move);
-    } else if (phase === "wrong" && entry) {
+      submit(move);
+    } else if (phase === "wrong" && mine) {
       // The answer is shown: playing it moves on, anything else flashes again.
-      if (move.uci === entry.move_uci) void loadNext(question.entry_id);
-      else setWrongMove(move);
+      if (move.uci === mine.entry.move_uci) nextQuestion();
+      else setAnswered({ ...mine, wrongMove: move });
     }
   };
 
@@ -131,16 +142,16 @@ export default function TrainingPage() {
               type="button"
               className={`segmented__item${scope === s ? " segmented__item--active" : ""}`}
               aria-pressed={scope === s}
-              onClick={() => setScope(s)}
+              onClick={() => changeScope(s)}
             >
               {s === "any" ? "Tout" : s === "white" ? "Blancs" : "Noirs"}
             </button>
           ))}
         </div>
       </PageHeader>
-      <ErrorNote message={error} />
+      <ErrorNote message={errorMessage(next.error ?? answer.error)} />
 
-      {loaded && !question && (
+      {next.isSuccess && !question && (
         <EmptyState
           title={
             totals && totals.white.entries + totals.black.entries === 0
@@ -156,7 +167,7 @@ export default function TrainingPage() {
             <>
               Les prochaines révisions arriveront d'elles-mêmes.{" "}
               {mode === "due" && (
-                <button type="button" className="btn" onClick={() => setMode("all")}>
+                <button type="button" className="btn" onClick={() => advance({ mode: "all" })}>
                   Réviser quand même
                 </button>
               )}
@@ -213,12 +224,12 @@ export default function TrainingPage() {
 
             <div className="actions">
               {phase === "asking" && (
-                <button type="button" className="btn" onClick={() => void submit(null)}>
+                <button type="button" className="btn" onClick={() => submit(null)}>
                   Voir la réponse
                 </button>
               )}
               {phase !== "asking" && (
-                <button type="button" className="btn btn--primary" onClick={() => void loadNext(question.entry_id)}>
+                <button type="button" className="btn btn--primary" onClick={nextQuestion}>
                   Suivant
                 </button>
               )}
@@ -232,7 +243,7 @@ export default function TrainingPage() {
               {mode === "all" && (
                 <>
                   {" · "}
-                  <button type="button" className="linklike" onClick={() => setMode("due")}>
+                  <button type="button" className="linklike" onClick={() => advance({ mode: "due" })}>
                     revenir aux révisions dues
                   </button>
                 </>
@@ -242,43 +253,44 @@ export default function TrainingPage() {
         </div>
       )}
 
-      {stats.data && (
+      {totals && stats.data && (
         <section className="card">
           <h2>Progression</h2>
           <div className="tiles">
             {(["white", "black"] as const).map((c) => (
               <div className="tile" key={c}>
                 <span className="tile__value">
-                  {stats.data!.colors[c].learned}
-                  <span className="muted"> / {stats.data!.colors[c].entries}</span>
+                  {totals[c].learned}
+                  <span className="muted"> / {totals[c].entries}</span>
                 </span>
                 <span className="tile__label">
                   {c === "white" ? "Blancs" : "Noirs"} : coups ancrés (1 semaine ou plus) ·{" "}
-                  {stats.data!.colors[c].new} à apprendre · {stats.data!.colors[c].due} à revoir
+                  {totals[c].new} à apprendre · {totals[c].due} à revoir
                 </span>
               </div>
             ))}
           </div>
-          <ActivityChart days={stats.data.days} />
+          <ActivityChart days={stats.data.days} now={stats.dataUpdatedAt} />
         </section>
       )}
     </div>
   );
 }
 
-/** Answers per day over the last two weeks, right ones in green. */
-function ActivityChart({ days }: { days: { date: string; reviews: number; correct: number }[] }) {
+/** Answers per day over the two weeks ending at `now` (a timestamp), right ones in green. */
+function ActivityChart({ days, now }: { days: ActivityDay[]; now: number }) {
   const recent = useMemo(() => {
     const byDate = new Map(days.map((d) => [d.date, d]));
-    const out = [];
+    const out: ActivityDay[] = [];
     for (let i = 13; i >= 0; i--) {
-      const date = new Date();
-      date.setUTCDate(date.getUTCDate() - i);
-      const key = date.toISOString().slice(0, 10);
+      // The server counts in local days, so the keys are local days too.
+      const date = new Date(now);
+      date.setDate(date.getDate() - i);
+      const key = localDay(date);
       out.push(byDate.get(key) ?? { date: key, reviews: 0, correct: 0 });
     }
     return out;
-  }, [days]);
+  }, [days, now]);
   const max = Math.max(1, ...recent.map((d) => d.reviews));
   if (recent.every((d) => d.reviews === 0)) return null;
   return (

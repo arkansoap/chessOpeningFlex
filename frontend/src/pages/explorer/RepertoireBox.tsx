@@ -1,27 +1,20 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { errorMessage } from "../../api/client";
+import type { PositionView, RepertoireEntry } from "../../api/types";
+import { useRemoveEntry, useSetComment } from "../../hooks/useRepertoire";
 import { numberedMove } from "../../lib/chess";
-import { errorMessage, repertoire as repertoireApi } from "../../services/api";
-import type { PositionView } from "../../types";
 
 /** My repertoire move in the current position, with its note. */
 export default function RepertoireBox({
   position,
-  onChanged,
   onAdoptLast,
 }: {
   position: PositionView;
-  onChanged: () => void;
   /** Make the move that led to this position my repertoire move. */
   onAdoptLast: () => void;
 }) {
   const entry = position.repertoire;
-  const [note, setNote] = useState(entry?.comment ?? "");
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setNote(entry?.comment ?? "");
-    setError(null);
-  }, [entry?.id, entry?.comment]);
+  const removeEntry = useRemoveEntry();
 
   if (!position.my_turn) {
     // After a move of mine: offer to make it my repertoire move. This is how
@@ -60,23 +53,6 @@ export default function RepertoireBox({
   }
 
   const chosen = position.moves.find((m) => m.is_repertoire);
-  const saveNote = async () => {
-    if (note === (entry.comment ?? "")) return;
-    try {
-      await repertoireApi.setComment(entry.id, note);
-      onChanged();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-  const remove = async () => {
-    try {
-      await repertoireApi.remove(entry.id);
-      onChanged();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
 
   return (
     <div className="rep-box">
@@ -84,7 +60,12 @@ export default function RepertoireBox({
         <span>
           ★ Mon coup : <strong>{numberedMove(entry.move_san, position.line.length)}</strong>
         </span>
-        <button type="button" className="btn btn--ghost btn--small" onClick={() => void remove()}>
+        <button
+          type="button"
+          className="btn btn--ghost btn--small"
+          disabled={removeEntry.isPending}
+          onClick={() => removeEntry.mutate(entry.id)}
+        >
           Retirer
         </button>
       </div>
@@ -94,15 +75,33 @@ export default function RepertoireBox({
           {position.eval?.best_san ? ` : il préfère ${position.eval.best_san}.` : "."}
         </p>
       )}
+      {/* `key`: a new field, with the saved text, for each move and each saved version. */}
+      <NoteField key={`${entry.id}:${entry.comment ?? ""}`} entry={entry} />
+      {removeEntry.error && <p className="error">{errorMessage(removeEntry.error)}</p>}
+    </div>
+  );
+}
+
+/** The note of a repertoire move, saved when the field loses focus. */
+function NoteField({ entry }: { entry: RepertoireEntry }) {
+  const [note, setNote] = useState(entry.comment ?? "");
+  const setComment = useSetComment();
+
+  const save = () => {
+    if (note !== (entry.comment ?? "")) setComment.mutate({ entryId: entry.id, comment: note });
+  };
+
+  return (
+    <>
       <textarea
         className="rep-box__note"
         rows={2}
         placeholder="Note : l'idée, le plan, le piège à connaître…"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        onBlur={() => void saveNote()}
+        onBlur={save}
       />
-      {error && <p className="error">{error}</p>}
-    </div>
+      {setComment.error && <p className="error">{errorMessage(setComment.error)}</p>}
+    </>
   );
 }

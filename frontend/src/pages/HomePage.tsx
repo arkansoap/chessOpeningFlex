@@ -1,50 +1,51 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
+
+import { errorMessage } from "../api/client";
 import { ErrorNote, JobProgress, PageHeader } from "../components/common";
-import { useAsync } from "../hooks/useAsync";
-import { useJob } from "../hooks/useJob";
-import { PLATFORM_LABELS, formatDateTime, plural } from "../lib/format";
+import { useAnalysisStatus, useRunAnalysis, useStopAnalysis } from "../hooks/useAnalysis";
 import {
-  analysis as analysisApi,
-  errorMessage,
-  games as gamesApi,
-  training as trainingApi,
-} from "../services/api";
+  useAccounts,
+  useSaveAccounts,
+  useStartSync,
+  useStopSync,
+  useSummary,
+  useSyncJob,
+  useUploadPgn,
+} from "../hooks/useGames";
+import { useDueCount } from "../hooks/useTraining";
+import { PLATFORM_LABELS, formatDateTime, plural } from "../lib/format";
 
 /**
  * Home: where my games come from (accounts, sync, PGN files) and the engine
  * analysis that feeds the other screens.
  */
 export default function HomePage() {
-  const accounts = useAsync(() => gamesApi.accounts(), []);
-  const summary = useAsync(() => gamesApi.summary(), []);
-  const analysis = useAsync(() => analysisApi.status(), []);
-  const training = useAsync(() => trainingApi.stats(), []);
+  const accounts = useAccounts();
+  const summary = useSummary();
+  const analysis = useAnalysisStatus();
+  const due = useDueCount();
+  const sync = useSyncJob();
 
-  const [chesscom, setChesscom] = useState("");
-  const [lichess, setLichess] = useState("");
+  const saveAccounts = useSaveAccounts();
+  const startSync = useStartSync();
+  const stopSync = useStopSync();
+  const uploadPgn = useUploadPgn();
+  const runAnalysis = useRunAnalysis();
+  const stopAnalysis = useStopAnalysis();
+
+  // The two name fields show what the server knows until I type in them.
+  const [typed, setTyped] = useState<{ chesscom?: string; lichess?: string }>({});
+  const chesscom = typed.chesscom ?? accounts.data?.chesscom?.username ?? "";
+  const lichess = typed.lichess ?? accounts.data?.lichess?.username ?? "";
   const [firstImport, setFirstImport] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pgnPlayer, setPgnPlayer] = useState("");
   const [pgnMessage, setPgnMessage] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (accounts.data) {
-      setChesscom(accounts.data.chesscom?.username ?? "");
-      setLichess(accounts.data.lichess?.username ?? "");
-    }
-  }, [accounts.data]);
-
-  const sync = useJob(gamesApi.syncStatus, () => {
-    summary.reload();
-    accounts.reload();
-    analysis.reload();
-  });
-  const engine = useJob(
-    () => analysisApi.status().then((s) => s.job),
-    () => analysis.reload()
-  );
+  const engineJob = analysis.data?.job ?? null;
+  const engineRunning = engineJob?.status === "running";
 
   const saved =
     (accounts.data?.chesscom?.username ?? "") === chesscom.trim() &&
@@ -55,6 +56,7 @@ export default function HomePage() {
     !accounts.data?.chesscom?.last_synced_at &&
     !accounts.data?.lichess?.last_synced_at;
 
+  /** Runs one action of the page and shows its error, if any, at the top. */
   const run = async (action: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -64,42 +66,42 @@ export default function HomePage() {
     }
   };
 
-  const saveAccounts = () =>
+  /** Once saved, the fields follow the server again (it trims the names). */
+  const save = async () => {
+    await saveAccounts.mutateAsync({ chesscom, lichess });
+    setTyped({});
+  };
+  const onSaveAccounts = () => run(save);
+  const onSync = () =>
     run(async () => {
-      accounts.setData(await gamesApi.setAccounts({ chesscom, lichess }));
+      if (!saved) await save();
+      await startSync.mutateAsync(neverSynced ? firstImport : 0);
     });
-  const startSync = () =>
-    run(async () => {
-      if (!saved) accounts.setData(await gamesApi.setAccounts({ chesscom, lichess }));
-      sync.track(await gamesApi.sync(neverSynced ? firstImport : undefined));
-    });
-  const startAnalysis = () => run(async () => engine.track(await analysisApi.run()));
-
-  const uploadPgn = (file: File) =>
+  const onUploadPgn = (file: File) =>
     run(async () => {
       setPgnMessage(null);
-      const counts = await gamesApi.uploadPgn(await file.text(), pgnPlayer.trim() || undefined);
+      const counts = await uploadPgn.mutateAsync({
+        pgn: await file.text(),
+        player: pgnPlayer.trim() || undefined,
+      });
       setPgnMessage(
         `${plural(counts.imported, "partie importée", "parties importées")} sur ${counts.found}` +
           (counts.unknown_side > 0
             ? ` — ${counts.unknown_side} sans savoir de quel côté tu jouais : indique ton nom dans le fichier.`
-            : ".")
+            : "."),
       );
-      summary.reload();
-      analysis.reload();
     });
 
+  // Platforms that failed during the last sync, when some did.
+  const reported = sync.job?.result.errors;
+  const syncErrors = Array.isArray(reported) ? reported.map(String) : [];
   const total = summary.data?.games ?? 0;
   const pending = analysis.data?.pending ?? 0;
-  const due = training.data
-    ? training.data.colors.white.due + training.data.colors.black.due +
-      training.data.colors.white.new + training.data.colors.black.new
-    : 0;
 
   return (
     <div className="page">
       <PageHeader title="Accueil" />
-      <ErrorNote message={error ?? accounts.error ?? summary.error} />
+      <ErrorNote message={error ?? errorMessage(accounts.error ?? summary.error)} />
 
       {total > 0 && (
         <div className="tiles">
@@ -132,12 +134,12 @@ export default function HomePage() {
         <div className="form-grid">
           <label>
             chess.com
-            <input value={chesscom} onChange={(e) => setChesscom(e.target.value)} placeholder="nom d'utilisateur" autoCapitalize="none" autoCorrect="off" />
+            <input value={chesscom} onChange={(e) => setTyped({ ...typed, chesscom: e.target.value })} placeholder="nom d'utilisateur" autoCapitalize="none" autoCorrect="off" />
             <AccountHint info={accounts.data?.chesscom} />
           </label>
           <label>
             Lichess
-            <input value={lichess} onChange={(e) => setLichess(e.target.value)} placeholder="nom d'utilisateur" autoCapitalize="none" autoCorrect="off" />
+            <input value={lichess} onChange={(e) => setTyped({ ...typed, lichess: e.target.value })} placeholder="nom d'utilisateur" autoCapitalize="none" autoCorrect="off" />
             <AccountHint info={accounts.data?.lichess} />
           </label>
         </div>
@@ -157,17 +159,17 @@ export default function HomePage() {
             type="button"
             className="btn btn--primary"
             disabled={sync.running || (!chesscom.trim() && !lichess.trim())}
-            onClick={() => void startSync()}
+            onClick={() => void onSync()}
           >
             {sync.running ? "Synchronisation…" : "Synchroniser"}
           </button>
           {!saved && (
-            <button type="button" className="btn" onClick={() => void saveAccounts()}>
+            <button type="button" className="btn" onClick={() => void onSaveAccounts()}>
               Enregistrer les noms
             </button>
           )}
           {sync.running && (
-            <button type="button" className="btn btn--ghost" onClick={() => void gamesApi.stopSync().then(sync.track)}>
+            <button type="button" className="btn btn--ghost" onClick={() => void run(() => stopSync.mutateAsync())}>
               Arrêter
             </button>
           )}
@@ -181,9 +183,7 @@ export default function HomePage() {
             <Link to="/repertoire?vue=parties">Répertoire › Dernières parties</Link>.
           </p>
         )}
-        {Array.isArray(sync.job?.result.errors) && (
-          <p className="error">{(sync.job?.result.errors as string[]).join(" ; ")}</p>
-        )}
+        {syncErrors.length > 0 && <p className="error">{syncErrors.join(" ; ")}</p>}
         {summary.data && total > 0 && (
           <p className="muted">
             {Object.entries(summary.data.by_platform)
@@ -212,7 +212,7 @@ export default function HomePage() {
               hidden
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) void uploadPgn(file);
+                if (file) void onUploadPgn(file);
                 e.target.value = "";
               }}
             />
@@ -231,7 +231,8 @@ export default function HomePage() {
         {analysis.data && !analysis.data.engine_available ? (
           <p className="error">
             Stockfish n'est pas installé sur le serveur : lance{" "}
-            <code>python scripts/fetch_stockfish.py</code> dans <code>backend/</code> (voir le README).
+            <code>uv run python scripts/fetch_stockfish.py</code> dans <code>backend/</code> (voir le
+            README).
           </p>
         ) : (
           <>
@@ -239,22 +240,22 @@ export default function HomePage() {
               <button
                 type="button"
                 className="btn btn--primary"
-                disabled={engine.running || pending === 0}
-                onClick={() => void startAnalysis()}
+                disabled={engineRunning || pending === 0}
+                onClick={() => void run(() => runAnalysis.mutateAsync())}
               >
-                {engine.running
+                {engineRunning
                   ? "Analyse en cours…"
                   : pending > 0
                     ? `Analyser ${plural(pending, "position")}`
                     : "Tout est analysé"}
               </button>
-              {engine.running && (
-                <button type="button" className="btn btn--ghost" onClick={() => void analysisApi.stop().then(engine.track)}>
+              {engineRunning && (
+                <button type="button" className="btn btn--ghost" onClick={() => void run(() => stopAnalysis.mutateAsync())}>
                   Arrêter
                 </button>
               )}
             </div>
-            <JobProgress job={engine.job} />
+            <JobProgress job={engineJob} />
           </>
         )}
       </section>

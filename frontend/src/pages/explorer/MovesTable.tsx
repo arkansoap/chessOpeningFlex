@@ -1,7 +1,7 @@
 import { ResultBar } from "../../components/common";
 import { formatEval } from "../../lib/chess";
-import { percent } from "../../lib/format";
-import type { MoveRow, PositionView } from "../../types";
+import { percent, severityClass } from "../../lib/format";
+import type { MoveRow, PositionView } from "../../api/types";
 
 export interface MovesTableProps {
   position: PositionView;
@@ -80,8 +80,4 @@ export default function MovesTable({ position, onPlay, onChoose, busy }: MovesTa
       ))}
     </ul>
   );
-}
-
-export function severityClass(severity: string): string {
-  return severity === "gaffe" ? "blunder" : severity === "erreur" ? "mistake" : "inaccuracy";
 }

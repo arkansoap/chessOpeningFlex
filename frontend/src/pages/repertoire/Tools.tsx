@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorNote } from "../../components/common";
+import { errorMessage } from "../../api/client";
+import { exportUrl } from "../../api/repertoire";
+import type { Draft } from "../../api/types";
+import { useDraft, useImportPgn } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { explorerLink, numbered, numberedMove } from "../../lib/chess";
 import { plural } from "../../lib/format";
-import { errorMessage, repertoire as repertoireApi } from "../../services/api";
-import type { Draft } from "../../types";
 
 const REASONS = {
   hesitation: "pas de coup dominant",
@@ -14,39 +16,36 @@ const REASONS = {
 } as const;
 
 /** Draft from my games, and PGN import / export. */
-export default function Tools({ onChanged }: { onChanged: () => void }) {
+export default function Tools() {
   const { color, filters } = useSettings();
   const [minGames, setMinGames] = useState(3);
   const [minShare, setMinShare] = useState(50);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [overwrite, setOverwrite] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const draftMutation = useDraft();
+  const importMutation = useImportPgn();
+  const busy = draftMutation.isPending;
 
   const runDraft = async (dryRun: boolean) => {
-    setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const result = await repertoireApi.draft(color, filters, {
-        min_games: minGames,
-        min_share: minShare / 100,
-        max_loss: 5,
-        dry_run: dryRun,
+      const result = await draftMutation.mutateAsync({
+        color,
+        filters,
+        options: { min_games: minGames, min_share: minShare / 100, max_loss: 5, dry_run: dryRun },
       });
       if (dryRun) {
         setDraft(result);
       } else {
         setDraft(null);
         setMessage(`${plural(result.added, "coup ajouté", "coups ajoutés")} au répertoire.`);
-        onChanged();
       }
     } catch (e) {
       setError(errorMessage(e));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -54,12 +53,11 @@ export default function Tools({ onChanged }: { onChanged: () => void }) {
     setError(null);
     setMessage(null);
     try {
-      const counts = await repertoireApi.importPgn(color, await file.text(), overwrite);
+      const counts = await importMutation.mutateAsync({ color, pgn: await file.text(), overwrite });
       setMessage(
         `${plural(counts.added, "coup ajouté", "coups ajoutés")}, ` +
           `${counts.updated} remplacé(s), ${counts.kept} déjà présent(s).`
       );
-      onChanged();
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -167,7 +165,7 @@ export default function Tools({ onChanged }: { onChanged: () => void }) {
           ou Chessable. À l'import, mes coups sont lus sur la ligne principale et les variantes.
         </p>
         <div className="actions">
-          <a className="btn" href={repertoireApi.exportUrl(color)} download>
+          <a className="btn" href={exportUrl(color)} download>
             Exporter le répertoire
           </a>
           <button type="button" className="btn" onClick={() => fileInput.current?.click()}>

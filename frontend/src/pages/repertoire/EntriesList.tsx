@@ -1,21 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { EmptyState, ErrorNote } from "../../components/common";
+import { errorMessage } from "../../api/client";
+import type { RepertoireData, RepertoireEntry } from "../../api/types";
+import { useRemoveEntry } from "../../hooks/useRepertoire";
 import { explorerLink, numbered, numberedMove } from "../../lib/chess";
-import { errorMessage, repertoire as repertoireApi } from "../../services/api";
-import type { RepertoireData, RepertoireEntry } from "../../types";
-
-export const LEVEL_LABELS = ["à apprendre", "4 h", "1 j", "3 j", "1 sem.", "2 sem.", "1 mois", "3 mois", "6 mois"];
+import { LEVEL_LABELS } from "../../lib/format";
 
 /** Every move of the repertoire, grouped by opening. */
-export default function EntriesList({
-  data,
-  onChanged,
-}: {
-  data: RepertoireData | null;
-  onChanged: () => void;
-}) {
-  const [error, setError] = useState<string | null>(null);
+export default function EntriesList({ data }: { data: RepertoireData | undefined }) {
+  const removeEntry = useRemoveEntry();
   const groups = useMemo(() => {
     const byOpening = new Map<string, RepertoireEntry[]>();
     for (const entry of data?.items ?? []) {
@@ -35,19 +29,9 @@ export default function EntriesList({
     );
   }
 
-  const remove = async (entry: RepertoireEntry) => {
-    setError(null);
-    try {
-      await repertoireApi.remove(entry.id);
-      onChanged();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
   return (
     <>
-      <ErrorNote message={error} />
+      <ErrorNote message={errorMessage(removeEntry.error)} />
       {groups.map(([family, entries]) => (
         <details key={family} className="group" open={groups.length <= 4}>
           <summary>
@@ -68,7 +52,8 @@ export default function EntriesList({
                   type="button"
                   className="btn btn--ghost btn--small"
                   title="Retirer du répertoire"
-                  onClick={() => void remove(entry)}
+                  disabled={removeEntry.isPending}
+                  onClick={() => removeEntry.mutate(entry.id)}
                 >
                   ✕
                 </button>

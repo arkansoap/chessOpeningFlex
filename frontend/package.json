@@ -1,32 +1,33 @@
 {
   "name": "chessopeningflex-frontend",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "lint": "oxlint",
     "preview": "vite preview",
-    "lint": "eslint . --ext ts,tsx",
     "engine:fetch": "node scripts/fetch-stockfish.mjs",
     "postinstall": "node scripts/fetch-stockfish.mjs",
     "prebuild": "node scripts/fetch-stockfish.mjs"
   },
   "dependencies": {
-    "axios": "^1.7.9",
+    "@tanstack/react-query": "^5.107.1",
     "chess.js": "^1.0.0-beta.8",
-    "react": "^18.3.1",
+    "react": "^19.3.1",
     "react-chessboard": "^4.7.2",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^7.1.1"
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
-    "@types/node": "^22.10.5",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "oxlint": "^1.90.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.6"
   }
 }

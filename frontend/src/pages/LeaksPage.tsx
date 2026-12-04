@@ -9,13 +9,13 @@ import {
   PageHeader,
   ResultBar,
 } from "../components/common";
-import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../api/client";
+import type { Leak } from "../api/types";
+import { useAnalysisStatus, useLeaks } from "../hooks/useAnalysis";
+import { useSetMove } from "../hooks/useRepertoire";
 import { useSettings } from "../hooks/useSettings";
 import { explorerLink, numbered, numberedMove, squaresOf } from "../lib/chess";
-import { formatDate, plural } from "../lib/format";
-import { analysis as analysisApi, errorMessage, repertoire as repertoireApi } from "../services/api";
-import type { Leak } from "../types";
-import { severityClass } from "./explorer/MovesTable";
+import { formatDate, plural, severityClass } from "../lib/format";
 
 const THRESHOLDS = [
   { value: 5, label: "Imprécisions et plus" },
@@ -33,22 +33,13 @@ export default function LeaksPage() {
   const [minGames, setMinGames] = useState(2);
   const [hideFixed, setHideFixed] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const status = useAsync(() => analysisApi.status(), []);
-  const leaks = useAsync(
-    () => analysisApi.leaks(color, filters, minLoss, minGames),
-    [color, filters, minLoss, minGames]
-  );
+  const status = useAnalysisStatus();
+  const leaks = useLeaks(color, filters, minLoss, minGames);
+  const setMove = useSetMove();
 
-  const adopt = async (leak: Leak) => {
-    setError(null);
-    try {
-      await repertoireApi.setMove(color, leak.line, leak.best_uci, "leak");
-      leaks.reload();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
+  // The engine's move becomes my repertoire move; the list refreshes by itself.
+  const adopt = (leak: Leak) =>
+    setMove.mutate({ color, line: leak.line, move: leak.best_uci, source: "leak" });
 
   const items = (leaks.data?.leaks ?? []).filter(
     (leak) => !hideFixed || leak.repertoire_move !== leak.best_san
@@ -95,7 +86,7 @@ export default function LeaksPage() {
         </label>
       </div>
 
-      <ErrorNote message={error ?? leaks.error} />
+      <ErrorNote message={errorMessage(setMove.error ?? leaks.error)} />
       {status.data && status.data.pending > 0 && (
         <p className="note">
           {plural(status.data.pending, "position")} de mes parties{" "}
@@ -157,7 +148,12 @@ export default function LeaksPage() {
                       ★ {leak.best_san} est mon coup de répertoire — à ancrer à l'entraînement
                     </span>
                   ) : (
-                    <button type="button" className="btn btn--primary" onClick={() => void adopt(leak)}>
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      disabled={setMove.isPending}
+                      onClick={() => adopt(leak)}
+                    >
                       ★ Mettre {leak.best_san} dans mon répertoire
                     </button>
                   )}

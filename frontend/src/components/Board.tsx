@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Chessboard } from "react-chessboard";
 import { Chess, type Square } from "chess.js";
@@ -44,11 +44,14 @@ export default function Board({
   const [pending, setPending] = useState<{ from: Square; to: Square } | null>(null);
   const interactive = Boolean(onMove);
 
-  // A new position cancels whatever was being entered.
-  useEffect(() => {
+  // A new position cancels whatever was being entered. Done while rendering, the way
+  // React recommends to reset state on a prop change: no frame shows the old selection.
+  const [shownFen, setShownFen] = useState(fen);
+  if (shownFen !== fen) {
+    setShownFen(fen);
     setSelected(null);
     setPending(null);
-  }, [fen]);
+  }
 
   const targets = useMemo(
     () => (selected ? game.moves({ square: selected, verbose: true }) : []),

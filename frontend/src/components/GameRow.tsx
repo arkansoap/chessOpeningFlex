@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { PLATFORM_LABELS, TIME_CLASS_LABELS, formatDate } from "../lib/format";
-import type { GameSummary } from "../types";
+import type { GameSummary } from "../api/types";
 
 const RESULT_LABELS = { win: "Gain", draw: "Nulle", loss: "Défaite" } as const;
 

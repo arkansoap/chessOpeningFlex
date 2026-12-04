@@ -2,25 +2,20 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import MiniBoard from "../../components/MiniBoard";
 import { EmptyState, ErrorNote } from "../../components/common";
+import { errorMessage } from "../../api/client";
+import type { Coverage, Gap } from "../../api/types";
+import { useSetMove } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { explorerLink, numbered } from "../../lib/chess";
 import { formatDate, plural } from "../../lib/format";
-import { errorMessage, repertoire as repertoireApi } from "../../services/api";
-import type { Coverage, Gap } from "../../types";
 
 /**
  * Positions where my games leave the repertoire because I have not chosen a
  * move there, most frequent first: the next ones to prepare.
  */
-export default function GapsList({
-  coverage,
-  onChanged,
-}: {
-  coverage: Coverage | null;
-  onChanged: () => void;
-}) {
+export default function GapsList({ coverage }: { coverage: Coverage | undefined }) {
   const { color } = useSettings();
-  const [error, setError] = useState<string | null>(null);
+  const setMove = useSetMove();
   const [shown, setShown] = useState(20);
 
   if (!coverage) return <p className="muted">Chargement…</p>;
@@ -39,15 +34,8 @@ export default function GapsList({
     );
   }
 
-  const choose = async (gap: Gap, san: string) => {
-    setError(null);
-    try {
-      await repertoireApi.setMove(color, gap.line, san);
-      onChanged();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
+  // Once chosen, the gap is covered: the list refreshes by itself.
+  const choose = (gap: Gap, san: string) => setMove.mutate({ color, line: gap.line, move: san });
 
   return (
     <>
@@ -56,7 +44,7 @@ export default function GapsList({
         {coverage.with_gap > 1 ? "sortent" : "sort"} du répertoire faute de coup choisi. Le plus
         fréquent d'abord : choisir un coup ici, c'est couvrir le plus de parties d'un coup.
       </p>
-      <ErrorNote message={error} />
+      <ErrorNote message={errorMessage(setMove.error)} />
       <ul className="cards">
         {coverage.gaps.slice(0, shown).map((gap) => (
           <li key={gap.key} className="card leak">
@@ -77,7 +65,13 @@ export default function GapsList({
               </p>
               <div className="actions">
                 {gap.played.slice(0, 3).map((p) => (
-                  <button key={p.san} type="button" className="btn" onClick={() => void choose(gap, p.san)}>
+                  <button
+                    key={p.san}
+                    type="button"
+                    className="btn"
+                    disabled={setMove.isPending}
+                    onClick={() => choose(gap, p.san)}
+                  >
                     ★ {p.san}
                   </button>
                 ))}

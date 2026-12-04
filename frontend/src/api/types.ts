@@ -1,4 +1,11 @@
 // Shapes of the API responses, mirroring the backend services.
+// Identifiers are the integers of the database; dates are ISO strings with an offset.
+
+/** Who is signed in (GET /api/auth/me). */
+export interface Me {
+  authenticated: boolean;
+  username: string;
+}
 
 export type Color = "white" | "black";
 export type Platform = "chesscom" | "lichess" | "pgn";
@@ -31,7 +38,7 @@ export interface GamesSummary {
 }
 
 export interface GameSummary {
-  id: string;
+  id: number;
   platform: Platform;
   url: string | null;
   white: string;
@@ -76,7 +83,7 @@ export interface MoveRow {
 }
 
 export interface RepertoireEntry {
-  id: string;
+  id: number;
   key: string;
   fen: string;
   line: string[];
@@ -182,7 +189,7 @@ export interface Gap {
   opening: string | null;
 }
 export interface Deviation extends Gap {
-  entry_id: string;
+  entry_id: number;
   expected: string;
 }
 export interface Coverage {
@@ -203,7 +210,7 @@ export interface ReviewItem {
   line: string[];
   played: string | null;
   expected: string | null;
-  entry_id: string | null;
+  entry_id: number | null;
   followed: number;
 }
 
@@ -235,7 +242,7 @@ export interface Draft {
 }
 
 export interface Question {
-  entry_id: string;
+  entry_id: number;
   color: Color;
   fen: string;
   line: string[];
@@ -250,8 +257,14 @@ export interface AnswerResult {
   correct: boolean;
   entry: RepertoireEntry;
 }
+export interface ActivityDay {
+  /** Local day of the server (Europe/Paris), `YYYY-MM-DD`. */
+  date: string;
+  reviews: number;
+  correct: number;
+}
 export interface TrainingStats {
-  days: { date: string; reviews: number; correct: number }[];
+  days: ActivityDay[];
   colors: Record<Color, { entries: number; new: number; due: number; learned: number }>;
 }
 
@@ -264,6 +277,18 @@ export interface LichessMove {
   black: number;
   average_rating: number | null;
 }
+export interface PgnUploadResult {
+  found: number;
+  imported: number;
+  unknown_side: number;
+  deviations: number;
+}
+export interface PgnImportResult {
+  added: number;
+  updated: number;
+  kept: number;
+}
+
 export type LichessStats =
   | { available: false; reason: string }
   | {

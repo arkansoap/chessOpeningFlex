@@ -1,8 +1,8 @@
 import { ResultBar } from "../../components/common";
-import { useAsync } from "../../hooks/useAsync";
+import { errorMessage } from "../../api/client";
+import { useLichess } from "../../hooks/useExplorer";
 import { useSettings } from "../../hooks/useSettings";
 import { percent } from "../../lib/format";
-import { explorer as explorerApi } from "../../services/api";
 
 /** What Lichess players around my level play in the position. */
 export default function LichessPanel({
@@ -13,7 +13,7 @@ export default function LichessPanel({
   onPlay: (san: string) => void;
 }) {
   const { color, rating, setRating } = useSettings();
-  const stats = useAsync(() => explorerApi.lichess(line, rating), [line.join(" "), rating]);
+  const stats = useLichess(line, rating);
 
   return (
     <div>
@@ -27,8 +27,8 @@ export default function LichessPanel({
           ))}
         </select>
       </label>
-      {stats.loading && !stats.data && <p className="muted">Chargement…</p>}
-      {stats.error && <p className="error">{stats.error}</p>}
+      {stats.isPending && <p className="muted">Chargement…</p>}
+      {stats.error && <p className="error">{errorMessage(stats.error)}</p>}
       {stats.data && !stats.data.available && (
         <p className="muted">
           Statistiques Lichess indisponibles : {stats.data.reason} Voir le README, section

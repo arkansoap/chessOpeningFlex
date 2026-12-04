@@ -1,7 +1,12 @@
 /*
- * One stylesheet, written for a phone first: single column, the board across
- * the full width, navigation at the bottom within thumb reach. From 900px up
- * the navigation becomes a side rail and the board sits beside its panel.
+ * One stylesheet, written for a phone first, with three layouts:
+ *   - phone (below 700px): single column, the board across the full width,
+ *     navigation at the bottom within thumb reach;
+ *   - tablet (from 700px): the board sits beside its panel, navigation still
+ *     at the bottom;
+ *   - desktop (from 1100px): the navigation becomes a side rail.
+ * The rail only comes at 1100px: narrower, it would leave too little room for
+ * the board and its panel side by side.
  */
 
 :root {
@@ -231,7 +236,13 @@ input[type="checkbox"] {
   left: calc(50% + 6px);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 700px) {
+  .main {
+    padding: 1rem 1.25rem calc(var(--nav-height) + env(safe-area-inset-bottom) + 1.25rem);
+  }
+}
+
+@media (min-width: 1100px) {
   .nav {
     top: 0;
     right: auto;
@@ -750,10 +761,26 @@ input[type="checkbox"] {
   opacity: 0.55;
   pointer-events: none;
 }
-@media (min-width: 900px) {
+/* The four tabs of the panel share its width, phone included, so that none hides off
+   screen; on the narrowest panels (small tablet) they wrap onto a second row. */
+.explorer__panel .tabs {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+.explorer__panel .tabs__item {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 0 0.35rem;
+  font-size: 0.9rem;
+}
+@media (min-width: 700px) {
   .explorer {
+    /* Height left for the board once the header, the tabs, the row of buttons under
+       the board and (on a tablet) the bottom navigation are counted. */
+    --board-room: calc(100dvh - var(--nav-height) - 190px);
     display: grid;
-    grid-template-columns: minmax(320px, min(46vw, calc(100dvh - 170px), 600px)) minmax(0, 1fr);
+    /* Half of the page at most, and never taller than the screen. */
+    grid-template-columns: minmax(280px, min(50%, var(--board-room), 600px)) minmax(0, 1fr);
     align-items: start;
     gap: 1.25rem;
   }
@@ -762,6 +789,11 @@ input[type="checkbox"] {
     top: 1rem;
     max-width: none;
     margin: 0;
+  }
+}
+@media (min-width: 1100px) {
+  .explorer {
+    --board-room: calc(100dvh - 170px);
   }
 }
 
@@ -1319,4 +1351,39 @@ input[type="checkbox"] {
   margin-top: 0.4rem;
   color: var(--danger);
   font-size: 0.75rem;
+}
+
+/* --- Sign-in and account ---------------------------------------------------- */
+
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.login__panel {
+  width: min(100%, 22rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+}
+.login__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.account {
+  max-width: 1180px;
+  margin: 1.5rem auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
 }

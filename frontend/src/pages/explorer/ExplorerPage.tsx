@@ -12,12 +12,13 @@ import {
   ResultBar,
   Tabs,
 } from "../../components/common";
-import { useAsync } from "../../hooks/useAsync";
+import { usePosition } from "../../hooks/useExplorer";
+import { useSetMove } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { formatEval, lineToParam, paramToLine, positionOf, squaresOf } from "../../lib/chess";
 import { plural } from "../../lib/format";
-import { errorMessage, explorer as explorerApi, repertoire as repertoireApi } from "../../services/api";
-import type { MoveRow } from "../../types";
+import { errorMessage } from "../../api/client";
+import type { MoveRow } from "../../api/types";
 import LichessPanel from "./LichessPanel";
 import MovesTable from "./MovesTable";
 import OpeningsSummary from "./OpeningsSummary";
@@ -41,19 +42,17 @@ export default function ExplorerPage() {
   const [showFilters, setShowFilters] = useState(false);
   // Moves undone with "back", so that "forward" can replay them.
   const [future, setFuture] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   // The board follows the URL at once; statistics arrive a moment later.
   const local = useMemo(() => positionOf(line), [line]);
-  const position = useAsync(
-    (signal) => explorerApi.position(color, filters, line, signal),
-    [color, filters, lineParam]
-  );
+  const position = usePosition(color, filters, line);
+  const setMove = useSetMove();
+  // Forgets the error of the last choice when the position changes.
+  const resetSetMove = setMove.reset;
   // While the next position loads, the previous statistics stay on screen,
   // dimmed and inert, rather than collapsing the panel at every move.
   const data = position.data;
-  const stale = position.loading;
+  const stale = position.isPlaceholderData;
 
   const goTo = useCallback(
     (next: string[], nextView: View = "arbre") => {
@@ -61,9 +60,9 @@ export default function ExplorerPage() {
       if (next.length > 0) query.line = lineToParam(next);
       if (nextView === "bilan") query.vue = "bilan";
       setParams(query, { replace: true });
-      setActionError(null);
+      resetSetMove();
     },
-    [setParams]
+    [setParams, resetSetMove]
   );
 
   const play = useCallback(
@@ -88,31 +87,11 @@ export default function ExplorerPage() {
     goTo(line.slice(0, length));
   };
 
-  const choose = async (move: MoveRow) => {
-    setSaving(true);
-    setActionError(null);
-    try {
-      await repertoireApi.setMove(color, line, move.uci);
-      position.reload();
-    } catch (e) {
-      setActionError(errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const adoptLast = async () => {
+  // Choosing a move refreshes the position by itself (hooks/useRepertoire.ts).
+  const choose = (move: MoveRow) => setMove.mutate({ color, line, move: move.uci });
+  const adoptLast = () => {
     if (line.length === 0) return;
-    setSaving(true);
-    setActionError(null);
-    try {
-      await repertoireApi.setMove(color, line.slice(0, -1), line[line.length - 1]);
-      position.reload();
-    } catch (e) {
-      setActionError(errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
+    setMove.mutate({ color, line: line.slice(0, -1), move: line[line.length - 1] });
   };
 
   const arrows = useMemo(() => {
@@ -204,7 +183,7 @@ export default function ExplorerPage() {
           </div>
 
           <div className={`explorer__panel${stale && data ? " explorer__panel--stale" : ""}`}>
-            <ErrorNote message={position.error ?? actionError} />
+            <ErrorNote message={errorMessage(position.error ?? setMove.error)} />
             {data ? (
               <>
                 <div className="summary">
@@ -236,11 +215,7 @@ export default function ExplorerPage() {
                   )}
                 </div>
 
-                <RepertoireBox
-                  position={data}
-                  onChanged={position.reload}
-                  onAdoptLast={() => void adoptLast()}
-                />
+                <RepertoireBox position={data} onAdoptLast={adoptLast} />
 
                 <Tabs<Panel>
                   items={[
@@ -253,7 +228,7 @@ export default function ExplorerPage() {
                   onChange={setPanel}
                 />
                 {panel === "coups" && (
-                  <MovesTable position={data} onPlay={play} onChoose={(m) => void choose(m)} busy={saving} />
+                  <MovesTable position={data} onPlay={play} onChoose={choose} busy={setMove.isPending} />
                 )}
                 {panel === "parties" &&
                   (data.recent_games.length > 0 ? (
@@ -269,7 +244,7 @@ export default function ExplorerPage() {
                 {panel === "lichess" && <LichessPanel line={line} onPlay={play} />}
               </>
             ) : (
-              !position.error && <p className="muted">Chargement…</p>
+              position.isPending && <p className="muted">Chargement…</p>
             )}
           </div>
         </div>

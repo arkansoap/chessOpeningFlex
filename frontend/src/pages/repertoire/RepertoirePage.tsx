@@ -1,9 +1,9 @@
 import { useSearchParams } from "react-router-dom";
 import { ColorToggle, ErrorNote, PageHeader, Tabs } from "../../components/common";
-import { useAsync } from "../../hooks/useAsync";
+import { errorMessage } from "../../api/client";
+import { useCoverage, useRepertoire } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { percent } from "../../lib/format";
-import { repertoire as repertoireApi } from "../../services/api";
 import EntriesList from "./EntriesList";
 import GapsList from "./GapsList";
 import ReviewList from "./ReviewList";
@@ -22,12 +22,8 @@ export default function RepertoirePage() {
   const requested = params.get("vue") as View | null;
   const view: View = requested && VIEWS.includes(requested) ? requested : "trous";
 
-  const rep = useAsync(() => repertoireApi.get(color), [color]);
-  const coverage = useAsync(() => repertoireApi.coverage(color, filters), [color, filters]);
-  const reload = () => {
-    rep.reload();
-    coverage.reload();
-  };
+  const rep = useRepertoire(color);
+  const coverage = useCoverage(color, filters);
 
   const cov = coverage.data;
   return (
@@ -35,7 +31,7 @@ export default function RepertoirePage() {
       <PageHeader title="Répertoire">
         <ColorToggle />
       </PageHeader>
-      <ErrorNote message={rep.error ?? coverage.error} />
+      <ErrorNote message={errorMessage(rep.error ?? coverage.error)} />
 
       <div className="tiles">
         <div className="tile">
@@ -70,10 +66,10 @@ export default function RepertoirePage() {
         onChange={(v) => setParams(v === "trous" ? {} : { vue: v }, { replace: true })}
       />
 
-      {view === "trous" && <GapsList coverage={cov} onChanged={reload} />}
+      {view === "trous" && <GapsList coverage={cov} />}
       {view === "parties" && <ReviewList />}
-      {view === "coups" && <EntriesList data={rep.data} onChanged={reload} />}
-      {view === "outils" && <Tools onChanged={reload} />}
+      {view === "coups" && <EntriesList data={rep.data} />}
+      {view === "outils" && <Tools />}
     </div>
   );
 }

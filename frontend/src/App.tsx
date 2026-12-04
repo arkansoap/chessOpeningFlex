@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
-import { NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { NavLink, Route, Routes } from "react-router-dom";
+
+import { useLogout, useMe } from "./hooks/useAuth";
+import { useDueCount } from "./hooks/useTraining";
 import HomePage from "./pages/HomePage";
 import LeaksPage from "./pages/LeaksPage";
 import TrainingPage from "./pages/TrainingPage";
 import ExplorerPage from "./pages/explorer/ExplorerPage";
 import RepertoirePage from "./pages/repertoire/RepertoirePage";
-import { training as trainingApi } from "./services/api";
 
 const NAV: { to: string; label: string; short?: string; icon: string }[] = [
   { to: "/", label: "Accueil", icon: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" },
@@ -20,21 +21,10 @@ const NAV: { to: string; label: string; short?: string; icon: string }[] = [
  * and a side rail on wider screens.
  */
 export default function App() {
-  const location = useLocation();
-  const [due, setDue] = useState(0);
-
-  // Refreshed on navigation: cheap, and the badge follows what was just done.
-  useEffect(() => {
-    trainingApi
-      .stats()
-      .then((stats) =>
-        setDue(
-          stats.colors.white.due + stats.colors.black.due +
-            stats.colors.white.new + stats.colors.black.new
-        )
-      )
-      .catch(() => undefined);
-  }, [location.pathname]);
+  // The badge follows the cache: an answer or a new repertoire move refreshes it.
+  const due = useDueCount();
+  const me = useMe();
+  const logout = useLogout();
 
   return (
     <div className="app">
@@ -65,6 +55,12 @@ export default function App() {
           <Route path="/entrainement" element={<TrainingPage />} />
           <Route path="*" element={<HomePage />} />
         </Routes>
+        <footer className="account">
+          <span>Connecté : {me.data?.username}</span>
+          <button type="button" className="linklike" onClick={() => logout.mutate()} disabled={logout.isPending}>
+            Se déconnecter
+          </button>
+        </footer>
       </main>
     </div>
   );
