@@ -1,37 +1,53 @@
-# Public deployment: Caddy obtains the HTTPS certificate for SITE_ADDRESS and
-# asks for a password before anything is served. See docs/DEPLOY.md.
-#
-#   SITE_ADDRESS=chess.example.org docker compose -f docker-compose.prod.yml up -d --build
+# Production stack: everything in containers, one port exposed (WEB_PORT, default 8021).
+# Put a TLS reverse proxy in front of it (see docs/DEPLOY.md).
+#   docker compose -f docker-compose.prod.yml up -d --build
+# In practice: scripts/deploy.sh, which also runs the migrations.
 services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chess
+      POSTGRES_USER: chess
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chess -d chess"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
   backend:
     build: ./backend
-    volumes:
-      - ${DATA_PATH:-./data}:/data
-    environment:
-      - LICHESS_TOKEN=${LICHESS_TOKEN:-}
     restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://chess:${POSTGRES_PASSWORD}@db:5432/chess
+      DJANGO_DEBUG: "0"
+      # One engine thread unless .env says otherwise: the batch analysis must not
+      # starve the other apps of a small shared server.
+      ANALYSIS_THREADS: ${ANALYSIS_THREADS:-1}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   web:
     build: ./frontend
-    environment:
-      - SITE_ADDRESS=${SITE_ADDRESS:?Set SITE_ADDRESS to the public domain name}
+    restart: unless-stopped
     ports:
-      - "80:80"
-      - "443:443"
+      # 127.0.0.1: reachable only by the reverse proxy of the machine. Without it Docker
+      # publishes the port on the Internet, bypassing ufw.
+      - "127.0.0.1:${WEB_PORT:-8021}:80"
     volumes:
-      # No silent fallback: without the password file the stack must not start.
-      - type: bind
-        source: ./deploy/auth.caddy
-        target: /etc/caddy/auth.caddy
-        read_only: true
-        bind:
-          create_host_path: false
-      - caddy_data:/data
-      - caddy_config:/config
+      - ./docker/htpasswd:/etc/nginx/htpasswd:ro
     depends_on:
       - backend
-    restart: unless-stopped
 
 volumes:
-  caddy_data:
-  caddy_config:
+  pgdata:

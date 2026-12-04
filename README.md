@@ -4,7 +4,8 @@ Construire son **répertoire d'ouvertures à partir de ses propres parties**, pu
 
 L'app récupère mes parties sur chess.com et Lichess, les fusionne en un arbre de positions, repère
 les coups que je répète et qui me coûtent, et m'aide à fixer un coup par position. Elle s'utilise
-sur téléphone comme sur ordinateur, pour un seul joueur.
+sur téléphone, tablette et ordinateur, pour un seul joueur. Mise en ligne :
+[docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Les cinq écrans
 
@@ -31,103 +32,116 @@ sur téléphone comme sur ordinateur, pour un seul joueur.
 
 ## Stack
 
-- **Backend** : FastAPI (Python 3.12), SQLAlchemy, Alembic, `python-chess`, SQLite.
-- **Frontend** : React 18 + TypeScript (Vite), `react-chessboard`, `chess.js`.
+- **Backend** : Django 5 + django-ninja (Python 3.12, `uv`), PostgreSQL 16, `python-chess`.
+- **Frontend** : React 19 + TypeScript (Vite), TanStack Query, React Router, `react-chessboard`,
+  `chess.js`.
 - **Moteur** : Stockfish natif côté serveur pour l'analyse en lot, Stockfish WebAssembly dans le
   navigateur pour l'analyse en direct d'une position.
+- **Production** : trois conteneurs Docker (Postgres, gunicorn, nginx), un seul port exposé.
 
 ```
 chessOpeningFlex/
-├── backend/        API, services, migrations, tests
-├── frontend/       interface React
-├── data/           base SQLite (non versionnée)
-├── deploy/         fichier de mot de passe pour un accès public
+├── backend/        projet Django : config/ et une app par domaine
+│   ├── accounts/     connexion à l'app
+│   ├── games/        parties, synchro chess.com et Lichess, arbre des positions
+│   ├── analysis/     Stockfish côté serveur, fuites
+│   ├── repertoire/   répertoire, couverture, entraînement
+│   ├── explorer/     vue d'une position, statistiques Lichess
+│   └── jobs/         tâches de fond (synchro, analyse) et leur état
+├── frontend/       interface React (src/api, src/hooks, src/pages, src/components)
+├── scripts/        dev.sh, deploy.sh, db-backup.sh
 └── docs/           API.md, DEPLOY.md
 ```
 
+## Connexion
+
+L'app a son écran de connexion et toute l'API exige une session. Les comptes sont ceux de Django :
+il n'y a pas d'inscription, un compte se crée en ligne de commande (`manage.py createsuperuser`).
+Les données ne sont pas séparées par compte : l'app est faite pour un seul joueur.
+
 ## Démarrage en développement
 
-### Backend
+Prérequis : Docker, [uv](https://docs.astral.sh/uv/), Node 22.
 
 ```bash
-cd backend
-python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
-.venv/bin/python scripts/fetch_stockfish.py      # moteur natif (Linux x86-64), une fois
-PYTHONPATH=. .venv/bin/uvicorn app.main:app --reload --port 8000
+scripts/dev.sh
 ```
 
-La base `data/chessopeningflex.db` est créée et migrée au démarrage. Documentation interactive de
-l'API : http://localhost:8000/docs.
+Le script démarre Postgres (Docker, port 5446), applique les migrations, crée le compte local
+`dev` / `dev` si la base n'en a aucun, installe Stockfish et les dépendances au premier lancement,
+puis lance Django (8030) et Vite (5175).
 
-### Frontend
+- Interface : http://localhost:5175
+- Documentation interactive de l'API : http://localhost:8030/api/docs (compte administrateur)
+- Admin Django : http://localhost:8030/admin/
 
-```bash
-cd frontend
-nvm use 22
-npm install          # télécharge aussi le moteur WebAssembly dans public/stockfish/
-npm run dev          # http://localhost:5173, /api est relayé vers le port 8000
-```
+Vite relaie `/api` vers Django : le navigateur ne voit qu'une origine. Si le backend écoute
+ailleurs : `API_TARGET=http://localhost:8031 npm run dev`.
 
-Si le backend écoute ailleurs : `API_TARGET=http://localhost:8031 npm run dev`.
+### Trois largeurs d'écran
 
-### Docker
-
-```bash
-docker compose up --build        # http://localhost:8080
-```
-
-Depuis un téléphone sur le même réseau : `http://<adresse-de-la-machine>:8080`. Pour une adresse
-publique en HTTPS (nécessaire pour installer l'app sur l'écran d'accueil), voir
-[docs/DEPLOY.md](docs/DEPLOY.md).
+L'interface a trois mises en page : téléphone (moins de 700 px), tablette (à partir de 700 px,
+l'échiquier à côté de son panneau) et ordinateur (à partir de 1100 px, navigation sur le côté).
+Tout écran ajouté ou modifié se vérifie à 390, 820 et 1280 px de large.
 
 ## Moteur
 
-- **Analyse en lot (serveur).** `scripts/fetch_stockfish.py` installe la version officielle de
-  Stockfish dans `backend/.tools/`. À défaut, le binaire `stockfish` du `PATH` est utilisé, ou
-  celui désigné par `STOCKFISH_PATH`. Sans moteur, l'app fonctionne mais « Mes fuites » reste vide.
+- **Analyse en lot (serveur).** `backend/scripts/fetch_stockfish.py` installe la version officielle
+  de Stockfish dans `backend/.tools/` (fait par `scripts/dev.sh` et par l'image Docker). À défaut,
+  le binaire `stockfish` du `PATH` est utilisé, ou celui désigné par `STOCKFISH_PATH`. Sans moteur,
+  l'app fonctionne mais « Mes fuites » reste vide.
 - **Analyse en direct (navigateur).** Onglet « Moteur » de Mes ouvertures. La version
   multi-thread demande une page isolée (en-têtes `Cross-Origin-Opener-Policy` et
-  `Cross-Origin-Embedder-Policy`, posés par Vite en développement et par Caddy en production) ;
+  `Cross-Origin-Embedder-Policy`, posés par Vite en développement et par nginx en production) ;
   sinon la version mono-thread prend le relais.
 
 ## Statistiques Lichess
 
 L'onglet « Lichess » de Mes ouvertures montre ce que jouent les joueurs de mon niveau. L'explorateur
 d'ouvertures de Lichess exige une requête authentifiée : créer un jeton personnel sur
-https://lichess.org/account/oauth/token (aucune permission à cocher) et le donner au backend dans
-`LICHESS_TOKEN`. Sans jeton, l'onglet l'indique et le reste de l'app n'est pas affecté.
+https://lichess.org/account/oauth/token (aucune permission à cocher) et le placer dans
+`LICHESS_TOKEN` (fichier `.env`). Sans jeton, l'onglet l'indique et le reste de l'app n'est pas affecté.
 
-## Variables d'environnement (backend)
+## Variables d'environnement
+
+Elles se placent dans `.env` à la racine (modèle : `.env.example`), lu par Django et par
+`docker compose`.
 
 | Variable | Défaut | Rôle |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///<repo>/data/chessopeningflex.db` | Base de données. |
+| `DATABASE_URL` | base de développement, port 5446 | Base PostgreSQL. Fixée par `docker-compose.prod.yml` en production. |
+| `POSTGRES_PASSWORD` | `chess` | Mot de passe de la base (généré par `scripts/deploy.sh` en production). |
+| `DJANGO_SECRET_KEY` | clé de développement | Clé de signature des sessions. |
+| `DJANGO_DEBUG` | `1` | `0` en production. |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Noms de domaine servis. |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | aucun | Origine publique, par exemple `https://echecs.exemple.org`. |
+| `WEB_PORT` | `8021` | Port de la machine où écoute nginx en production. |
 | `STOCKFISH_PATH` | recherche automatique | Binaire Stockfish pour l'analyse en lot. |
 | `ANALYSIS_DEPTH` | `16` | Profondeur de l'analyse en lot. |
-| `ANALYSIS_THREADS` | `4` | Threads du moteur. |
+| `ANALYSIS_THREADS` | `4` (`1` en production) | Threads du moteur. |
+| `ANALYSIS_HASH_MB` | `128` | Mémoire de la table de hachage du moteur. |
 | `MAX_INDEXED_PLIES` | `40` | Demi-coups indexés par partie dans l'arbre. |
 | `MAX_ANALYSED_PLIES` | `30` | Profondeur maximale des positions analysées. |
 | `LICHESS_TOKEN` | aucun | Jeton pour les statistiques Lichess (et un import Lichess plus rapide). |
-| `CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Origines autorisées en développement. |
-
-Elles peuvent être placées dans `backend/.env`.
 
 ## Tests
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q      # services, API, migration
-cd frontend && npx tsc -b && npm run build        # typage et build
+cd backend && uv run pytest && uv run ruff check .     # la base de développement doit tourner
+cd frontend && npm run lint && npm run build           # lint, typage et build
 ```
 
 ## Migrations
 
-Le schéma est géré par Alembic et appliqué au démarrage. Après une modification des modèles :
+Le schéma est géré par les migrations de Django. Après une modification des modèles :
 
 ```bash
 cd backend
-alembic revision --autogenerate -m "description"
-alembic upgrade head
+uv run python manage.py makemigrations
+uv run python manage.py migrate
 ```
+
+En production elles passent pendant `scripts/deploy.sh`, avant le redémarrage.
 
 ## Licence
 

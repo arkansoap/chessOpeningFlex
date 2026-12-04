@@ -9,16 +9,14 @@ env/
 .venv/
 *.egg-info/
 .pytest_cache/
+.ruff_cache/
+staticfiles/
 
 # Node
 node_modules/
 dist/
 dist-ssr/
 *.local
-
-# Data: the SQLite database (and its WAL files) stays local
-data/*
-!data/.gitkeep
 
 # Env
 .env
@@ -35,5 +33,6 @@ data/*
 # Native engine fetched by backend/scripts/fetch_stockfish.py
 backend/.tools/
 
-# Password file of the public deployment
-deploy/auth.caddy
+# Production: password file of /admin/, database dumps
+docker/htpasswd
+dumps/

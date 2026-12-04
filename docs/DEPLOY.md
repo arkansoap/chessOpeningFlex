@@ -1,45 +1,77 @@
 # Déploiement
 
-Deux façons d'utiliser l'app depuis un téléphone.
+Cible : une machine Linux avec Docker (Compose v2), `git`, `openssl`, `curl`. Tout tourne en
+conteneurs : Postgres, gunicorn (Django et Stockfish), nginx (interface React et proxy `/api`).
+Un seul port est exposé sur la machine (`WEB_PORT`, défaut 8021), en local uniquement ; le TLS est
+à faire par un reverse proxy devant.
 
-## 1. Sur le réseau de la maison
-
-```bash
-docker compose up -d --build
-```
-
-L'app répond sur `http://<adresse-de-la-machine>:8080` pour tous les appareils du réseau. Le port se
-change avec `WEB_PORT`, le dossier de la base avec `DATA_PATH`.
-
-Limite : en HTTP simple, le téléphone ne propose pas d'installer l'app sur l'écran d'accueil et le
-moteur du navigateur tourne en mono-thread. Tout le reste fonctionne.
-
-## 2. Sur une adresse publique, en HTTPS
-
-Il faut un nom de domaine pointant sur le serveur et les ports 80 et 443 ouverts. Caddy obtient et
-renouvelle le certificat tout seul.
-
-L'app n'a pas de comptes : c'est un mot de passe HTTP, demandé par Caddy, qui la garde privée.
+## Premier déploiement
 
 ```bash
-# 1. Créer le fichier de mot de passe
-cp deploy/auth.caddy.example deploy/auth.caddy
-docker run --rm caddy:2-alpine caddy hash-password --plaintext 'mon mot de passe'
-#    coller le résultat dans deploy/auth.caddy, à la place de REPLACE_WITH_THE_HASH
-
-# 2. Lancer
-SITE_ADDRESS=echecs.exemple.org docker compose -f docker-compose.prod.yml up -d --build
+git clone https://github.com/arkansoap/chessOpeningFlex.git
+cd chessOpeningFlex
+scripts/deploy.sh
 ```
 
-`deploy/auth.caddy` n'est pas versionné. Sans ce fichier, `docker-compose.prod.yml` refuse de
-démarrer : l'app ne se retrouve pas en ligne sans protection par oubli.
+Le script s'arrête une première fois après avoir créé `.env` avec des secrets générés.
+Compléter :
 
-### Derrière un serveur web déjà en place
+```ini
+DJANGO_ALLOWED_HOSTS=echecs.exemple.org
+DJANGO_CSRF_TRUSTED_ORIGINS=https://echecs.exemple.org
+WEB_PORT=8021
+LICHESS_TOKEN=...           # facultatif, voir le README
+```
 
-Si nginx ou un autre proxy occupe déjà les ports 80 et 443, garder `docker-compose.yml` (port 8080,
-sans TLS) et faire suivre le domaine vers ce port. Le proxy en amont doit alors porter le
-certificat, le mot de passe, et laisser passer les en-têtes `Cross-Origin-Opener-Policy` et
-`Cross-Origin-Embedder-Policy` posés par Caddy.
+Relancer `scripts/deploy.sh` : il demande un identifiant et un mot de passe pour `/admin/`
+(`docker/htpasswd`, hors git), construit les images, migre, démarre, vérifie `/api/health`.
+
+Puis créer le compte avec lequel se connecter à l'app (12 caractères au moins pour le mot de
+passe). Tant qu'il n'existe pas, l'app reste fermée :
+
+```bash
+docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser
+```
+
+## Reverse proxy TLS
+
+Le proxy de la machine porte le certificat et fait suivre le domaine vers `WEB_PORT`. Il doit
+transmettre le nom de domaine et le protocole, et accepter les gros fichiers PGN.
+
+Avec nginx :
+
+```nginx
+server {
+    server_name echecs.exemple.org;
+    listen 443 ssl;
+    # certificats : certbot --nginx -d echecs.exemple.org
+
+    client_max_body_size 50m;
+
+    location / {
+        proxy_pass http://127.0.0.1:8021;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+```
+
+Avec Caddy, qui obtient le certificat seul et pose ces en-têtes par défaut :
+
+```
+echecs.exemple.org {
+    reverse_proxy localhost:8021
+}
+```
+
+Il faut exactement un proxy devant le conteneur : la limite d'essais de connexion repère une
+adresse par l'avant-dernière valeur de `X-Forwarded-For`.
+
+Le proxy ne doit pas retirer les en-têtes `Cross-Origin-Opener-Policy` et
+`Cross-Origin-Embedder-Policy` posés par le conteneur : sans eux le moteur du navigateur tourne en
+mono-thread.
 
 ## Installer l'app sur le téléphone
 
@@ -51,23 +83,74 @@ Une fois l'adresse HTTPS ouverte dans le navigateur :
 L'app installée s'ouvre en plein écran. Hors connexion elle s'affiche, mais les données viennent
 toujours du serveur : sans réseau, les écrans indiquent « Serveur injoignable ».
 
-## Données et sauvegarde
-
-Tout tient dans un fichier : `data/chessopeningflex.db` (parties, évaluations, répertoire, historique
-d'entraînement). Le sauvegarder suffit. Les parties et les évaluations se reconstruisent par une
-synchro et une analyse ; le répertoire et l'historique d'entraînement, non — l'export PGN du
-répertoire (Répertoire › Outils) en donne une copie lisible ailleurs.
-
-## Mise à jour
+## Mettre à jour
 
 ```bash
-git pull
-docker compose up -d --build        # ou la commande de production ci-dessus
+cd chessOpeningFlex && scripts/deploy.sh
 ```
 
-Les migrations de base s'appliquent au démarrage du backend.
+`git pull --ff-only`, reconstruction des images, `migrate`, `up -d`, vérification. Quelques
+secondes d'indisponibilité pendant le redémarrage ; une synchro ou une analyse en cours à ce
+moment-là s'arrête et se relance depuis l'accueil (ce qui était fait est gardé).
 
-## Jeton Lichess
+Les migrations passent avant le redémarrage, dans un conteneur jetable de la nouvelle image : le
+nouveau code ne tourne jamais sur l'ancien schéma. En contrepartie l'ancien code voit le nouveau
+schéma pendant quelques secondes, ce qui est sans effet tant qu'une migration ne fait qu'ajouter.
+Retirer ou renommer une colonne se fait en deux déploiements : d'abord le code qui ne s'en sert
+plus, ensuite la migration.
 
-Pour l'onglet « Lichess » de Mes ouvertures, passer `LICHESS_TOKEN=...` dans l'environnement de la
-commande `docker compose` (ou dans un fichier `.env` à la racine, non versionné).
+## Sauvegardes
+
+```bash
+scripts/db-backup.sh                      # → dumps/chess_AAAAMMJJ_HHMM.sql.gz
+# cron quotidien, par exemple :
+# 0 3 * * * /home/user/chessOpeningFlex/scripts/db-backup.sh >> /home/user/chess_backup.log 2>&1
+```
+
+Restauration :
+
+```bash
+gunzip -c dumps/chess_X.sql.gz | docker compose -f docker-compose.prod.yml exec -T db psql -U chess chess
+```
+
+Les parties et les évaluations se reconstruisent par une synchro et une analyse ; le répertoire et
+l'historique d'entraînement, non. L'export PGN du répertoire (Répertoire › Outils) en donne une
+copie lisible ailleurs.
+
+## Exploitation
+
+```bash
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs -f backend web
+docker compose -f docker-compose.prod.yml restart backend
+docker compose -f docker-compose.prod.yml exec backend python manage.py shell
+```
+
+L'analyse en lot utilise un seul thread du moteur (`ANALYSIS_THREADS` dans `.env` pour en donner
+plus).
+
+## Sécurité
+
+- Écran de connexion dans l'app ; toute l'API exige une session, sauf `/api/health`,
+  `/api/auth/me` et `/api/auth/login`. Les fichiers de l'interface sont publics et ne contiennent
+  aucune donnée.
+- Session de 180 jours, prolongée à chaque ouverture de l'app. Cookie `HttpOnly`, `Secure`, `Lax`.
+- Cinq essais ratés depuis une adresse : un quart d'heure d'attente pour cette adresse.
+- Téléphone perdu ou mot de passe à changer : `manage.py changepassword <identifiant>` ferme toutes
+  les sessions ouvertes.
+- `/admin/` garde en plus un mot de passe HTTP basique (nginx, `docker/htpasswd`).
+- Postgres n'est pas exposé hors du réseau Docker ; le port de nginx n'écoute que sur `127.0.0.1`.
+- Les données ne sont pas séparées par compte : tout compte Django actif voit tout.
+
+## Tester la pile de production en local
+
+Sous un autre nom de projet, pour ne pas remplacer la base de développement :
+
+```bash
+mkdir -p docker && printf 'test:%s\n' "$(openssl passwd -apr1 test)" > docker/htpasswd
+docker compose -f docker-compose.prod.yml -p chess_prod up -d --build
+docker compose -f docker-compose.prod.yml -p chess_prod exec backend python manage.py migrate
+docker compose -f docker-compose.prod.yml -p chess_prod exec backend python manage.py createsuperuser
+curl -i localhost:8021/api/games/summary     # 401 attendu ; http://localhost:8021 ouvre l'écran de connexion
+docker compose -f docker-compose.prod.yml -p chess_prod down -v    # nettoyage
+```

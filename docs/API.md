@@ -1,7 +1,32 @@
 # API — ChessOpeningFlex
 
-Base : `/api/v1`. Réponses en JSON. Le détail des paramètres et des schémas est dans la
-documentation interactive générée par FastAPI : `/docs` (Swagger) et `/redoc`.
+Base : `/api`. Réponses en JSON. Le détail des paramètres est dans la documentation interactive
+générée par django-ninja, `/api/docs`, réservée au compte administrateur.
+
+## Connexion
+
+Toute l'API exige une session, sauf `/health`, `/auth/me` et `/auth/login`. Sans session, la
+réponse est `401 {"detail": "Connexion requise."}`.
+
+| Route | Rôle |
+|---|---|
+| `GET /auth/me` | `{"authenticated": true, "username": "..."}`. Pose le cookie `chess_csrftoken` et prolonge la session. |
+| `POST /auth/login` | `{"username": "...", "password": "..."}`. `400` si les identifiants sont faux, `429` après cinq essais ratés depuis la même adresse (un quart d'heure d'attente). |
+| `POST /auth/logout` | Ferme la session (`204`). |
+
+La session voyage dans le cookie `chess_sessionid`. Toute requête d'écriture (`POST`, `PUT`,
+`PATCH`, `DELETE`) doit recopier la valeur du cookie `chess_csrftoken` dans l'en-tête
+`X-CSRFToken`.
+
+## Conventions
+
+- Les identifiants (`id`, `entry_id`) sont des entiers.
+- Les dates sont au format ISO avec leur décalage horaire (`2026-11-23T18:04:11+00:00`).
+- Une erreur renvoie `{"detail": "..."}` : `400` pour une demande invalide (ligne injouable,
+  paramètre hors bornes, PGN illisible), `401` sans session, `503` quand Stockfish manque sur le
+  serveur.
+- Les deux tâches de fond (synchro, analyse) ont le même état :
+  `{"status": "idle|running|done|error|stopped", "message", "done", "total", "error", "result"}`.
 
 ## Paramètres communs
 
@@ -27,7 +52,7 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 | `GET /sync/status` · `POST /sync/stop` | État de la tâche ; arrêt après l'étape en cours. |
 | `GET /games/summary` | Nombre de parties par origine et par couleur. |
 | `GET /games` | Parties récentes (`color`, `limit`). |
-| `POST /games/upload-pgn` | Import d'un PGN envoyé tel quel dans le corps. `?player=` : mon nom dans le fichier. |
+| `POST /games/upload-pgn` | Import d'un PGN envoyé tel quel dans le corps (`Content-Type: text/plain`, 50 Mo au plus). `?player=` : mon nom dans le fichier. Répond `201`. |
 
 ## Arbre de mes parties
 
@@ -65,9 +90,9 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 | Route | Rôle |
 |---|---|
 | `GET /training/next` | Prochaine question. `color` (`white`, `black`, `any`), `mode` (`due`, `all`), `exclude` (coup à ne pas reposer tout de suite). |
-| `POST /training/answer` | Vérifie une réponse et replanifie le coup : `{"entry_id": "...", "move": "Nf3"}` ou `{"reveal": true}`. |
-| `GET /training/stats` | Réponses par jour et état de chaque répertoire. |
+| `POST /training/answer` | Vérifie une réponse et replanifie le coup : `{"entry_id": 12, "move": "Nf3"}` ou `{"entry_id": 12, "reveal": true}`. |
+| `GET /training/stats` | Réponses par jour (jours du fuseau du serveur) et état de chaque répertoire. |
 
 ## Santé
 
-`GET /health` (hors préfixe) répond `{"status": "ok"}`.
+`GET /health` répond `{"status": "ok"}`, sans session.
