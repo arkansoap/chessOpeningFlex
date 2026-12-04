@@ -10,6 +10,7 @@ Usage (from backend/):  python scripts/fetch_stockfish.py
 Only Linux x86-64 is covered; elsewhere install Stockfish yourself (it is
 found on PATH) or set STOCKFISH_PATH.
 """
+
 from __future__ import annotations
 
 import hashlib

@@ -1,0 +1,41 @@
+[project]
+name = "chessopeningflex-backend"
+version = "0.3.0"
+description = "ChessOpeningFlex — Django API (opening repertoire built from my own games)"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2,<6",
+    "django-ninja>=1.4",
+    "psycopg[binary]>=3.2",
+    "dj-database-url>=2.3",
+    "python-dotenv>=1.1",
+    "gunicorn>=23",
+    "whitenoise>=6.9",
+    "httpx>=0.28.1",
+    "chess>=1.11",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "ruff>=0.9",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["tests.py", "test_*.py"]
+addopts = "-q"
+# whitenoise looks for the collected static files, which only exist in the Docker image.
+filterwarnings = ["ignore:No directory at:UserWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "DJ"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["ninja.Query"]

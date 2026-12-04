@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build `app/data/openings.json` from the lichess-org/chess-openings dataset.
+"""Build `games/data/openings.json` from the lichess-org/chess-openings dataset.
 
 The dataset (CC0) names ~3,900 opening positions. Each line is resolved to the
 position it reaches, so that a game can be named after the deepest named
@@ -8,6 +8,7 @@ position it passes through, whatever the move order.
 Usage (from backend/):  python scripts/build_openings.py [dir-with-tsv-files]
 Without an argument the five TSV files are downloaded from GitHub.
 """
+
 from __future__ import annotations
 
 import csv
@@ -20,7 +21,7 @@ from pathlib import Path
 import chess
 
 BASE_URL = "https://raw.githubusercontent.com/lichess-org/chess-openings/master"
-OUT = Path(__file__).resolve().parents[1] / "app" / "data" / "openings.json"
+OUT = Path(__file__).resolve().parents[1] / "games" / "data" / "openings.json"
 
 
 def read_tsv(letter: str, local_dir: Path | None) -> str:
