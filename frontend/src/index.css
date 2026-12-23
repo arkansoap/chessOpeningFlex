@@ -1550,3 +1550,33 @@ input[type="checkbox"] {
 .manage__rename {
   flex-basis: 8rem;
 }
+
+/* Replacing a move that has a follow-up: where its line goes. */
+.rep-replace {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rep-replace p {
+  margin: 0;
+}
+.rep-replace .actions {
+  margin: 0;
+}
+.rep-replace__target {
+  flex-wrap: wrap;
+}
+.rep-replace__target select {
+  max-width: 100%;
+}
+.rep-replace__name {
+  min-height: 40px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+  max-width: 20rem;
+}
+.rep-replace__hint {
+  font-size: 0.88rem;
+}

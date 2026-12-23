@@ -9,7 +9,7 @@ from games import openings
 from games.chess_utils import board_from, position_key
 from games.tree import GameFilters, games_through, moves_from, score
 from repertoire.models import Repertoire, RepertoireEntry
-from repertoire.services import entries_by_key, entry_dict, get_repertoire
+from repertoire.services import branch_entries, entries_by_key, entry_dict, get_repertoire
 
 
 def position_view(
@@ -97,16 +97,23 @@ def position_view(
     moves.sort(key=lambda r: (-r["games"], not r.get("is_repertoire", False), r["san"]))
 
     # The move that led here, when it was mine: the screen offers to make it my
-    # repertoire move, which is how a move I never played gets in.
+    # repertoire move, which is how a move I never played gets in. When it would replace
+    # another move, the screen offers to move that line to another repertoire first.
     last_move = None
     if sans and not my_turn and board.move_stack:
         played = board.pop()
-        previous = entries.get(position_key(board))
+        before = position_key(board)
+        previous = entries.get(before)
+        replaced = previous is not None and previous.move_uci != played.uci()
         last_move = {
             "san": sans[-1],
             "uci": played.uci(),
             "is_repertoire": previous is not None and previous.move_uci == played.uci(),
             "repertoire_move": previous.move_san if previous else None,
+            # My moves of this repertoire from there on, the replaced one included.
+            "repertoire_branch": len(branch_entries(rep, board)) if replaced else 0,
+            # My move there in my other repertoires of the colour.
+            "elsewhere": _elsewhere(color, before, rep),
         }
         board.push(played)
 
@@ -131,16 +138,19 @@ def position_view(
         "repertoire_id": rep.id,
         "repertoire_name": rep.name,
         # My move here in my other repertoires of the colour.
-        "other_repertoires": [
-            {"id": e.repertoire_id, "name": e.repertoire.name, "move_san": e.move_san}
-            for e in RepertoireEntry.objects.filter(repertoire__color=color, position_key=key)
-            .exclude(repertoire=rep)
-            .select_related("repertoire")
-            .order_by("repertoire__position", "repertoire_id")
-        ]
-        if my_turn
-        else [],
+        "other_repertoires": _elsewhere(color, key, rep) if my_turn else [],
         "last_move": last_move,
         "eval": {**white_pov(here), **best_line(here)} if here else None,
         "recent_games": games_through(key, filters, recent_games) if total else [],
     }
+
+
+def _elsewhere(color: str, key: str, rep: Repertoire) -> list[dict]:
+    """My move in a position in my other repertoires of the colour."""
+    return [
+        {"id": e.repertoire_id, "name": e.repertoire.name, "move_san": e.move_san}
+        for e in RepertoireEntry.objects.filter(repertoire__color=color, position_key=key)
+        .exclude(repertoire=rep)
+        .select_related("repertoire")
+        .order_by("repertoire__position", "repertoire_id")
+    ]

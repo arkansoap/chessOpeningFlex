@@ -120,7 +120,16 @@ export interface PositionView {
   /** My move here in my other repertoires of the colour (my turn only). */
   other_repertoires: { id: number; name: string; move_san: string }[];
   /** The move that led here when it was mine, and whether it is my repertoire move. */
-  last_move: { san: string; uci: string; is_repertoire: boolean; repertoire_move: string | null } | null;
+  last_move: {
+    san: string;
+    uci: string;
+    is_repertoire: boolean;
+    repertoire_move: string | null;
+    /** When it would replace my move: my moves from there on, the replaced one included. */
+    repertoire_branch: number;
+    /** My move there in my other repertoires of the colour. */
+    elsewhere: { id: number; name: string; move_san: string }[];
+  } | null;
   eval: (Evaluation & { best_san: string | null; best_uci: string | null; pv_san: string | null }) | null;
   recent_games: GameSummary[];
 }

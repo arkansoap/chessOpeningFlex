@@ -1,5 +1,6 @@
 import { createContext, Fragment, useContext, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import BranchReport from "../../components/BranchReport";
 import { EmptyState, ErrorNote } from "../../components/common";
 import { errorMessage } from "../../api/client";
 import type { BranchResult, RepertoireSummary, TreeNode } from "../../api/types";
@@ -220,28 +221,7 @@ function BranchMover({
   if (result) {
     return (
       <div className="note rtree__mover" role="status">
-        <p>
-          {plural(result.moved, mode === "copy" ? "coup copié" : "coup déplacé", mode === "copy" ? "coups copiés" : "coups déplacés")}{" "}
-          vers « {targetName} »
-          {result.merged > 0 && `, ${plural(result.merged, "déjà présent", "déjà présents")}`}.
-        </p>
-        {result.filled.added.length > 0 && (
-          <p>
-            Ajoutés aussi pour y mener : {result.filled.added.map((m) => numberedMove(m.san, m.ply)).join(", ")}.
-          </p>
-        )}
-        {result.conflicts.map((c) => (
-          <p key={c.line.join(" ")}>
-            Laissé dans « {from.name} » : {numberedMove(c.san, c.ply)}, car « {targetName} » joue{" "}
-            {numberedMove(c.repertoire_move, c.ply)}.
-          </p>
-        ))}
-        {result.filled.conflicts.map((c) => (
-          <p key={`f${c.ply}`}>
-            En {numberedMove(c.san, c.ply)}, « {targetName} » joue {numberedMove(c.repertoire_move, c.ply)} : la
-            branche n'y est pas atteinte depuis le départ.
-          </p>
-        ))}
+        <BranchReport result={result} mode={mode} from={from.name} target={targetName} />
         <button type="button" className="btn btn--small" onClick={onDone}>
           Fermer
         </button>

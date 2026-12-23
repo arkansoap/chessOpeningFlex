@@ -73,6 +73,7 @@ def test_last_move_can_be_adopted(sample_games):
     assert view["games"] == 0
     assert view["last_move"] == {
         "san": "d4", "uci": "d2d4", "is_repertoire": False, "repertoire_move": None,
+        "repertoire_branch": 0, "elsewhere": [],
     }  # fmt: skip
     client.put(rep_url("white", "/entry"), json={"line": "", "move": "d4"})
     view = client.get("/explorer/position", params={"color": "white", "line": "d4"}).json()
@@ -80,6 +81,8 @@ def test_last_move_can_be_adopted(sample_games):
     other = client.get("/explorer/position", params={"color": "white", "line": "e4"}).json()
     assert other["last_move"]["is_repertoire"] is False
     assert other["last_move"]["repertoire_move"] == "d4"
+    # Replacing a move with no follow-up loses nothing.
+    assert other["last_move"]["repertoire_branch"] == 1
     # On my own turn there is no "last move of mine".
     mine = client.get("/explorer/position", params={"color": "white", "line": "d4 d5"}).json()
     assert mine["last_move"] is None
@@ -115,3 +118,23 @@ def test_position_reads_the_chosen_repertoire(sample_games):
         "/explorer/position", params={"color": "white", "line": "", "repertoire": black.id}
     ).json()
     assert other["repertoire_id"] == main.id
+
+
+def test_replacing_a_move_reports_its_line(sample_games):
+    """Before replacing 1.d4, the screen learns how many of my moves follow it, and what
+    my other repertoires play there, to offer moving the old line away."""
+    from repertoire import services
+
+    client.put(rep_url("white", "/entry"), json={"line": "", "move": "d4"})
+    client.put(rep_url("white", "/entry"), json={"line": "d4 d5", "move": "c4"})
+    client.put(rep_url("white", "/entry"), json={"line": "d4 Nf6", "move": "c4"})
+    london = services.create_repertoire("Londres", "white")
+    client.put(f"/repertoires/{london.id}/entry", json={"line": "", "move": "Nf3"})
+    view = client.get("/explorer/position", params={"color": "white", "line": "e4"}).json()
+    assert view["last_move"]["repertoire_move"] == "d4"
+    assert view["last_move"]["repertoire_branch"] == 3
+    elsewhere = [{"id": london.id, "name": "Londres", "move_san": "Nf3"}]
+    assert view["last_move"]["elsewhere"] == elsewhere
+    # Playing my own move again: nothing would be replaced.
+    same = client.get("/explorer/position", params={"color": "white", "line": "d4"}).json()
+    assert same["last_move"]["repertoire_branch"] == 0

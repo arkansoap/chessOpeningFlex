@@ -58,7 +58,7 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 
 | Route | Rôle |
 |---|---|
-| `GET /explorer/position` | Tout ce qui est connu d'une position : coups joués avec gains / nulles / défaites, évaluations, coup de répertoire, réponses couvertes, parties récentes. `?repertoire=` choisit le répertoire lu (le répertoire par défaut sinon) ; `other_repertoires` donne mon coup dans les autres répertoires de la couleur. |
+| `GET /explorer/position` | Tout ce qui est connu d'une position : coups joués avec gains / nulles / défaites, évaluations, coup de répertoire, réponses couvertes, parties récentes. `?repertoire=` choisit le répertoire lu (le répertoire par défaut sinon) ; `other_repertoires` donne mon coup dans les autres répertoires de la couleur. Après un coup à moi, `last_move` dit s'il est au répertoire, quel coup il remplacerait, combien de mes coups partent de là (`repertoire_branch`, le coup remplacé compris) et ce que jouent les autres répertoires avant ce coup (`elsewhere`). |
 | `GET /explorer/openings` | Mes résultats par ouverture, regroupés par famille. |
 | `GET /explorer/lichess` | Coups joués sur Lichess autour de `rating`. Répond `{"available": false}` sans `LICHESS_TOKEN`. |
 
