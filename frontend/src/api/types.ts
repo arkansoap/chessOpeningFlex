@@ -194,6 +194,34 @@ export interface SetMoveResult extends RepertoireEntry {
   filled: FillReport;
 }
 
+/** One move of the repertoire tree (`GET /repertoire/tree`). */
+export interface TreeNode {
+  san: string;
+  ply: number;
+  /** Moves from the start, this one included. */
+  line: string[];
+  mine: boolean;
+  /** My games through this move, with the filters. */
+  games: number;
+  /** My moves only. */
+  entry_id?: number;
+  srs_level?: number;
+  comment?: string | null;
+  /** Opponent's moves only: false when I have no move after it yet. */
+  covered?: boolean;
+  /** The position is expanded elsewhere in the tree. */
+  transposition?: boolean;
+  children: TreeNode[];
+}
+
+export interface RepertoireTree {
+  color: Color;
+  children: TreeNode[];
+  placed: number;
+  /** My moves the tree never reaches from the start. */
+  unreached: { entry_id: number; line: string[]; move_san: string }[];
+}
+
 export interface RepertoireData {
   color: Color;
   name: string;

@@ -356,6 +356,9 @@ input[type="checkbox"] {
   overflow: hidden;
   background: var(--surface);
 }
+.segmented--start {
+  align-self: flex-start;
+}
 .segmented__item {
   display: inline-flex;
   align-items: center;
@@ -1395,4 +1398,70 @@ input[type="checkbox"] {
 }
 .note p + p {
   margin-top: 0.4rem;
+}
+
+/* --- Repertoire tree ---------------------------------------------------- */
+
+.rtree {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.rtree__legend {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.rtree > .rtree__branches {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+.rtree__branches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rtree__branches .rtree__branches {
+  margin-left: 0.45rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border);
+}
+.rtree__branches li {
+  padding: 0.15rem 0;
+}
+.rtree__branches summary {
+  cursor: pointer;
+}
+.rtree__leaf {
+  padding-left: 1rem !important;
+}
+.rtree__line {
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+.rtree__move {
+  display: inline-block;
+  padding: 0.1rem 0.15rem;
+  border-radius: 4px;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rtree__move:hover {
+  background: var(--surface-2);
+}
+.rtree__move--mine {
+  font-weight: 700;
+  color: var(--primary);
+}
+.rtree__move--uncovered {
+  color: var(--muted);
+  font-style: italic;
+}
+.rtree__games {
+  font-size: 0.78rem;
+}
+.rtree__count {
+  font-size: 0.82rem;
 }

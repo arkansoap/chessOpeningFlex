@@ -6,6 +6,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { percent } from "../../lib/format";
 import EntriesList from "./EntriesList";
 import GapsList from "./GapsList";
+import RepertoireTreeView from "./RepertoireTreeView";
 import ReviewList from "./ReviewList";
 import Tools from "./Tools";
 
@@ -21,6 +22,8 @@ export default function RepertoirePage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get("vue") as View | null;
   const view: View = requested && VIEWS.includes(requested) ? requested : "trous";
+  // "Mes coups" as a tree (default) or as a list grouped by opening.
+  const asList = params.get("affichage") === "liste";
 
   const rep = useRepertoire(color);
   const coverage = useCoverage(color, filters);
@@ -68,7 +71,28 @@ export default function RepertoirePage() {
 
       {view === "trous" && <GapsList coverage={cov} />}
       {view === "parties" && <ReviewList />}
-      {view === "coups" && <EntriesList data={rep.data} />}
+      {view === "coups" && (
+        <>
+          <div className="segmented segmented--start" role="group" aria-label="Affichage de mes coups">
+            {(["arbre", "liste"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={`segmented__item${asList === (mode === "liste") ? " segmented__item--active" : ""}`}
+                aria-pressed={asList === (mode === "liste")}
+                onClick={() =>
+                  setParams(mode === "liste" ? { vue: "coups", affichage: "liste" } : { vue: "coups" }, {
+                    replace: true,
+                  })
+                }
+              >
+                {mode === "arbre" ? "Arbre" : "Liste"}
+              </button>
+            ))}
+          </div>
+          {asList ? <EntriesList data={rep.data} /> : <RepertoireTreeView />}
+        </>
+      )}
       {view === "outils" && <Tools />}
     </div>
   );

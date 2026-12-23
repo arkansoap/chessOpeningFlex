@@ -80,6 +80,7 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 | `PATCH /repertoire/entry/{id}` | Modifie la note d'un coup. |
 | `DELETE /repertoire/entry/{id}` | Retire un coup. |
 | `GET /repertoire/coverage` | Trous et écarts, agrégés sur mes parties (filtres communs). |
+| `GET /repertoire/tree` | Mon répertoire en arbre depuis le départ (filtres communs pour les nombres de parties) : mes coups, les réponses adverses après lesquelles j'ai un coup (`covered`), celles de mes parties sans coup prévu (`covered: false`). Une position atteinte par deux ordres de coups n'est développée qu'une fois (`transposition` ailleurs) ; `unreached` liste mes coups que l'arbre n'atteint pas. |
 | `GET /repertoire/{color}/review` | Mes dernières parties, chacune avec l'endroit où elle quitte le répertoire. |
 | `POST /repertoire/adopt` | Brouillon tiré de mes parties. `dry_run` (défaut `true`) ne fait que proposer. |
 | `GET /repertoire/{color}/export.pgn` | Export en une partie avec variantes. |

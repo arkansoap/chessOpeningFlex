@@ -10,7 +10,7 @@ from games.api import pgn_text
 from games.chess_utils import board_from
 from games.schemas import Color, FiltersQuery
 
-from . import adopt, coverage, pgn_io, services, srs
+from . import adopt, coverage, pgn_io, services, srs, tree
 from .models import RepertoireEntry
 from .schemas import AdoptIn, AnswerIn, EntryCommentIn, EntryIn, TrainingColor, TrainingMode
 
@@ -26,6 +26,16 @@ NOT_FOUND = "Coup introuvable dans le répertoire."
 @repertoire_router.get("/coverage", summary="How far my repertoire carries my games")
 def get_coverage(request: HttpRequest, q: Query[FiltersQuery]):
     return coverage.coverage(q.filters())
+
+
+@repertoire_router.get("/tree", summary="My repertoire as a tree of moves")
+def get_tree(request: HttpRequest, q: Query[FiltersQuery]):
+    """From the starting position: my moves, the opponent's replies I have a move after
+    (`covered`), and those met in my games that I have none after (`covered: false`).
+    `games` counts my games through each move, with the filters. A position reached
+    again by another move order is expanded once; elsewhere `transposition` is true.
+    `unreached` lists my moves the tree never reaches."""
+    return tree.build_tree(q.filters())
 
 
 @repertoire_router.post("/adopt", summary="Draft a repertoire from my usual moves")

@@ -10,6 +10,7 @@ import type {
   PgnImportResult,
   RepertoireData,
   RepertoireEntry,
+  RepertoireTree,
   ReviewItem,
   SetMoveResult,
 } from "./types";
@@ -40,6 +41,9 @@ export const setComment = (entryId: number, comment: string) =>
 
 export const removeEntry = (entryId: number) =>
   api<void>(`/repertoire/entry/${entryId}`, { method: "DELETE" });
+
+export const getTree = (color: Color, filters: Filters) =>
+  api<RepertoireTree>("/repertoire/tree", { params: gameParams(color, filters) });
 
 export const getCoverage = (color: Color, filters: Filters) =>
   api<Coverage>("/repertoire/coverage", { params: gameParams(color, filters) });

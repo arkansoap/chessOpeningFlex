@@ -286,3 +286,52 @@ def test_filling_never_overwrites_and_reports_the_conflict():
     RepertoireEntry.objects.all().delete()
     client.put("/repertoire/black/entry", json={"line": "e4 e5 Nf3", "move": "Nc6", "fill": False})
     assert RepertoireEntry.objects.count() == 1
+
+
+def _walk(nodes):
+    for node in nodes:
+        yield node
+        yield from _walk(node["children"])
+
+
+def test_tree_of_my_repertoire(sample_games):
+    # Sample games as White: 1.e4 e5 2.Nf3 Nc6 3.Bb5 / 3.Bc4, and 1.Nf3 Nc6 2.e4 e5 3.Bb5.
+    add("white", "", "e4")
+    add("white", "e4 e5", "Nf3")
+    add("white", "e4 e5 Nf3 Nc6", "Bb5")
+    add("white", "e4 c5", "Nf3")
+    add("white", "e4 e5 Nf3 Nf6 Nxe5 d6", "Nf3")  # after a reply the tree does not reach
+    data = client.get("/repertoire/tree", params={"color": "white"}).json()
+    [e4] = data["children"]
+    assert e4["san"] == "e4" and e4["mine"] and e4["ply"] == 0 and e4["games"] == 2
+    replies = {n["san"]: n for n in e4["children"]}
+    # e5 is played in my games; c5 never, but I have a move after it.
+    assert replies["e5"]["covered"] and replies["e5"]["games"] == 2
+    assert replies["c5"]["covered"] and replies["c5"]["games"] == 0
+    nf3 = replies["e5"]["children"][0]
+    nc6 = next(n for n in nf3["children"] if n["san"] == "Nc6")
+    assert nc6["line"] == ["e4", "e5", "Nf3", "Nc6"] and nc6["games"] == 2
+    [bb5] = nc6["children"]
+    assert bb5["san"] == "Bb5" and bb5["entry_id"] and bb5["srs_level"] == 0
+    # Replies of my games after Bb5 that I have no move after: uncovered leaves (Nf6 comes
+    # from the game that transposes from 1.Nf3).
+    assert sorted((n["san"], n["covered"]) for n in bb5["children"]) == [
+        ("Nf6", False),
+        ("a6", False),
+    ]
+    assert data["placed"] == 4
+    assert [u["move_san"] for u in data["unreached"]] == ["Nf3"]
+
+
+@pytest.mark.django_db
+def test_tree_expands_a_transposed_position_once():
+    add("white", "", "Nf3")
+    add("white", "Nf3 Nf6", "g3")
+    add("white", "Nf3 Nf6 g3 g6", "Bg2")
+    # 1.Nf3 Nf6 2.g3 g6 and 1.Nf3 g6 2.g3 Nf6 reach the same position.
+    add("white", "Nf3 g6", "g3")
+    data = client.get("/repertoire/tree", params={"color": "white"}).json()
+    nodes = list(_walk(data["children"]))
+    assert sum(1 for n in nodes if n["san"] == "Bg2") == 1
+    assert sum(1 for n in nodes if n.get("transposition")) == 1
+    assert data["unreached"] == []

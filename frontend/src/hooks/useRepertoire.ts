@@ -24,6 +24,13 @@ export function useCoverage(color: Color, filters: Filters) {
   });
 }
 
+export function useTree(color: Color, filters: Filters) {
+  return useQuery({
+    queryKey: repertoireKeys.tree(color, filters),
+    queryFn: () => repertoireApi.getTree(color, filters),
+  });
+}
+
 export function useReview(color: Color, limit: number) {
   return useQuery({
     queryKey: repertoireKeys.review(color, limit),

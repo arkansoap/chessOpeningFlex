@@ -53,6 +53,7 @@ export const repertoireKeys = {
   all: ["repertoire"] as const,
   one: (color: Color) => ["repertoire", color] as const,
   coverage: (color: Color, filters: Filters) => ["repertoire", "coverage", color, filters] as const,
+  tree: (color: Color, filters: Filters) => ["repertoire", "tree", color, filters] as const,
   review: (color: Color, limit: number) => ["repertoire", "review", color, limit] as const,
 };
 
