@@ -17,6 +17,8 @@ export interface Settings {
   /** My approximate rating, for the "players of my level" statistics. */
   rating: number;
   leaks: LeakSettings;
+  /** The repertoire written to, per colour (hooks/useRepertoire.ts, useActiveRepertoire). */
+  activeRepertoires: Partial<Record<Color, number>>;
 }
 
 export interface SettingsContextValue extends Settings {
@@ -24,6 +26,7 @@ export interface SettingsContextValue extends Settings {
   setFilters: (filters: Filters) => void;
   setRating: (rating: number) => void;
   setLeaks: (leaks: LeakSettings) => void;
+  setActiveRepertoire: (color: Color, id: number) => void;
 }
 
 /** Filled by components/SettingsProvider.tsx. */

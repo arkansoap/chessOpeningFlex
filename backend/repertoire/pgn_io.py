@@ -8,18 +8,19 @@ from django.db import transaction
 
 from games.chess_utils import board_from, position_key
 
-from .models import RepertoireEntry
-from .services import entries_by_key, get_repertoire, upsert_entry
+from .models import Repertoire, RepertoireEntry
+from .services import entries_by_key, resolve, upsert_entry
 
 
-def export_pgn(color: str) -> str:
+def export_pgn(target: "Repertoire | str") -> str:
     """One game holding the whole tree as variations.
 
     My moves come from the entries; the opponent's replies are the legal moves that lead
     to a position I have an answer for. Entries that cannot be reached that way are
     appended as separate games, on their own line.
     """
-    rep = get_repertoire(color)
+    rep = resolve(target)
+    color = rep.color
     entries = entries_by_key(rep)
     reached: set[str] = set()
 
@@ -88,7 +89,7 @@ def _orphan_game(entry: RepertoireEntry, name: str, reached: set[str]) -> chess.
 
 
 @transaction.atomic
-def import_pgn(color: str, text: str, overwrite: bool = False) -> dict:
+def import_pgn(target: "Repertoire | str", text: str, overwrite: bool = False) -> dict:
     """Read my moves from the main lines and variations of a PGN.
 
     Where a position offers several moves for my side, the first one (the main line) is
@@ -96,7 +97,9 @@ def import_pgn(color: str, text: str, overwrite: bool = False) -> dict:
     fails halfway leaves the repertoire as it was.
     """
     added = updated = kept = 0
-    known = set(entries_by_key(get_repertoire(color)))
+    rep = resolve(target)
+    color = rep.color
+    known = set(entries_by_key(rep))
     stream = io.StringIO(text)
     while True:
         game = chess.pgn.read_game(stream)
@@ -113,7 +116,7 @@ def import_pgn(color: str, text: str, overwrite: bool = False) -> dict:
                 child = node.variations[0]
                 key = position_key(board)
                 _, changed = upsert_entry(
-                    color,
+                    rep,
                     board,
                     line if from_start else [],
                     child.move.uci(),

@@ -15,6 +15,7 @@ from django.utils import timezone
 from accounts import services
 from accounts.models import LoginFailure
 from config.api import api
+from config.testing import rep_url
 
 PASSWORD = "un-mot-de-passe-de-test"
 OPEN_ROUTES = {("GET", "/api/health"), ("GET", "/api/auth/me"), ("POST", "/api/auth/login")}
@@ -101,14 +102,17 @@ def test_csrf_is_required_to_log_in_and_to_write(browser):
     payload = {"line": "", "move": "e4"}
     assert (
         browser.put(
-            "/api/repertoire/white/entry", payload, content_type="application/json"
+            "/api" + rep_url("white", "/entry"), payload, content_type="application/json"
         ).status_code
         == 403
     )
     token = {"X-CSRFToken": browser.cookies[CSRF].value}
     assert (
         browser.put(
-            "/api/repertoire/white/entry", payload, content_type="application/json", headers=token
+            "/api" + rep_url("white", "/entry"),
+            payload,
+            content_type="application/json",
+            headers=token,
         ).status_code
         == 200
     )
@@ -118,14 +122,14 @@ def test_a_pgn_file_is_uploaded_as_the_raw_body_of_a_real_request(browser):
     """What the interface sends: text/plain, the session cookie and the CSRF header."""
     login(browser)
     response = browser.post(
-        "/api/repertoire/white/import-pgn?overwrite=false",
+        "/api" + rep_url("white", "/import-pgn?overwrite=false"),
         "1. e4 e5 2. Nf3 *",
         content_type="text/plain",
         headers={"X-CSRFToken": browser.cookies[CSRF].value},
     )
     assert response.status_code == 200, response.content
     assert response.json() == {"added": 2, "updated": 0, "kept": 0}
-    export = browser.get("/api/repertoire/white/export.pgn")
+    export = browser.get("/api" + rep_url("white", "/export.pgn"))
     assert export.status_code == 200 and b"1. e4" in export.content
 
 

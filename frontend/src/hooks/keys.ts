@@ -39,8 +39,8 @@ export const analysisKeys = {
 
 export const explorerKeys = {
   all: ["explorer"] as const,
-  position: (color: Color, filters: Filters, line: string) =>
-    ["explorer", "position", color, filters, line] as const,
+  position: (color: Color, filters: Filters, line: string, repertoireId?: number) =>
+    ["explorer", "position", color, filters, line, repertoireId ?? 0] as const,
   openings: (color: Color, filters: Filters) => ["explorer", "openings", color, filters] as const,
 };
 
@@ -51,10 +51,12 @@ export const lichessKeys = {
 
 export const repertoireKeys = {
   all: ["repertoire"] as const,
-  one: (color: Color) => ["repertoire", color] as const,
-  coverage: (color: Color, filters: Filters) => ["repertoire", "coverage", color, filters] as const,
-  tree: (color: Color, filters: Filters) => ["repertoire", "tree", color, filters] as const,
-  review: (color: Color, limit: number) => ["repertoire", "review", color, limit] as const,
+  list: ["repertoire", "list"] as const,
+  one: (id: number) => ["repertoire", "one", id] as const,
+  coverage: (color: Color, filters: Filters, id?: number) =>
+    ["repertoire", "coverage", color, filters, id ?? 0] as const,
+  tree: (id: number, filters: Filters) => ["repertoire", "tree", id, filters] as const,
+  review: (color: Color, limit: number, id?: number) => ["repertoire", "review", color, limit, id ?? 0] as const,
 };
 
 export const trainingKeys = {

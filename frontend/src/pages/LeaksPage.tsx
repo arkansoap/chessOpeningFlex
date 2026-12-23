@@ -14,7 +14,7 @@ import {
 import { errorMessage } from "../api/client";
 import type { Leak } from "../api/types";
 import { useAnalysisStatus, useLeaks } from "../hooks/useAnalysis";
-import { useSetMove } from "../hooks/useRepertoire";
+import { useActiveRepertoire, useSetMove } from "../hooks/useRepertoire";
 import { useSettings } from "../hooks/useSettings";
 import { explorerLink, numbered, numberedMove, squaresOf } from "../lib/chess";
 import { formatDate, LEVEL_LABELS, plural, severityClass } from "../lib/format";
@@ -42,10 +42,17 @@ export default function LeaksPage() {
   const status = useAnalysisStatus();
   const leaks = useLeaks(color, filters, minLoss, minGames);
   const setMove = useSetMove();
+  const repertoires = useActiveRepertoire(color);
+
+  /** The repertoire the correction goes to: the one leading to the position, else the active one. */
+  const targetOf = (leak: Leak) =>
+    repertoires.list.find((rep) => rep.id === leak.target_repertoire_id) ?? repertoires.active;
 
   // The engine's move becomes my repertoire move; the list refreshes by itself.
-  const adopt = (leak: Leak) =>
-    setMove.mutate({ color, line: leak.line, move: leak.best_uci, source: "leak" });
+  const adopt = (leak: Leak) => {
+    const target = targetOf(leak);
+    if (target) setMove.mutate({ repertoireId: target.id, line: leak.line, move: leak.best_uci, source: "leak" });
+  };
 
   const all = leaks.data?.leaks ?? [];
   const items = all.filter((leak) => (view === "corrigees") === (leak.status === "fixed"));
@@ -139,6 +146,7 @@ export default function LeaksPage() {
             leak={leak}
             onAdopt={() => adopt(leak)}
             busy={setMove.isPending}
+            target={repertoires.several ? targetOf(leak)?.name : undefined}
           />
         ))}
       </ul>
@@ -146,7 +154,19 @@ export default function LeaksPage() {
   );
 }
 
-function LeakCard({ leak, onAdopt, busy }: { leak: Leak; onAdopt: () => void; busy: boolean }) {
+function LeakCard({
+  leak,
+  onAdopt,
+  busy,
+  target,
+}: {
+  leak: Leak;
+  onAdopt: () => void;
+  busy: boolean;
+  /** Name of the repertoire the correction goes to, when there are several. */
+  target?: string;
+}) {
+  const into = target ? ` dans « ${target} »` : "";
   const { color } = useSettings();
   const ply = leak.line.length;
   const fixedByBest = leak.status !== "open" && leak.repertoire_move === leak.best_san;
@@ -195,8 +215,8 @@ function LeakCard({ leak, onAdopt, busy }: { leak: Leak; onAdopt: () => void; bu
         <div className="actions">
           {leak.status !== "open" && leak.repertoire_move && (
             <span className="tag tag--ok">
-              ★ {numberedMove(leak.repertoire_move, ply)} au répertoire depuis le{" "}
-              {formatDate(leak.fixed_at)}
+              ★ {numberedMove(leak.repertoire_move, ply)} au répertoire
+              {target && leak.fixed_in ? ` « ${leak.fixed_in} »` : ""} depuis le {formatDate(leak.fixed_at)}
               {leak.repertoire_level !== null &&
                 ` · révision : ${LEVEL_LABELS[Math.min(leak.repertoire_level, 8)]}`}
             </span>
@@ -208,7 +228,10 @@ function LeakCard({ leak, onAdopt, busy }: { leak: Leak; onAdopt: () => void; bu
               disabled={busy}
               onClick={onAdopt}
             >
-              ★ {leak.status === "open" ? `Mettre ${leak.best_san} dans mon répertoire` : `Le remplacer par ${leak.best_san}`}
+              ★{" "}
+              {leak.status === "open"
+                ? `Mettre ${leak.best_san}${into || " dans mon répertoire"}`
+                : `Le remplacer par ${leak.best_san}${into}`}
             </button>
           )}
           <Link className="btn btn--ghost" to={explorerLink(leak.line)}>
@@ -218,9 +241,11 @@ function LeakCard({ leak, onAdopt, busy }: { leak: Leak; onAdopt: () => void; bu
             <span className="muted">Dernière fois : {formatDate(leak.move.last_played)}</span>
           )}
         </div>
-        {leak.status === "open" && leak.repertoire_move && (
+        {leak.status === "open" && leak.still_in.length > 0 && (
           <p className="muted">
-            Ce coup est aujourd'hui celui de ton répertoire : le remplacer corrige la fuite.
+            {target
+              ? `Ce coup est aujourd'hui celui de « ${leak.still_in.join(" », « ")} » : le remplacer corrige la fuite.`
+              : "Ce coup est aujourd'hui celui de ton répertoire : le remplacer corrige la fuite."}
           </p>
         )}
       </div>

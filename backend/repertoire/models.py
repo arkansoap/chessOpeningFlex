@@ -1,8 +1,8 @@
 """
-The repertoire: a map "position -> the move I play there".
+My repertoires: each one a map "position -> the move I play there".
 
-The opponent's replies are not stored: a reply is covered when the position it leads to
-has an entry.
+A colour may have several repertoires (themes). The opponent's replies are not stored: a
+reply is covered when the position it leads to has an entry.
 """
 
 from django.db import models
@@ -10,13 +10,20 @@ from django.utils import timezone
 
 
 class Repertoire(models.Model):
-    """My repertoire for one colour."""
+    """One of my repertoires, for one colour."""
 
     name = models.CharField(max_length=100)
-    color = models.CharField(max_length=5, unique=True)  # "white" | "black"
+    color = models.CharField(max_length=5)  # "white" | "black"
+    # Order within the colour; the first one is the default repertoire of the colour.
+    position = models.IntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         verbose_name = "répertoire"
+        ordering = ["-color", "position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["color", "name"], name="uq_repertoire_color_name")
+        ]
 
     def __str__(self) -> str:
         return self.name

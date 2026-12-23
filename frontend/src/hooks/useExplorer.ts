@@ -14,10 +14,10 @@ import { explorerKeys, lichessKeys } from "./keys";
  * React Query passes a `signal` that cancels the request when the position changes
  * before the answer arrives.
  */
-export function usePosition(color: Color, filters: Filters, line: string[]) {
+export function usePosition(color: Color, filters: Filters, line: string[], repertoireId?: number) {
   return useQuery({
-    queryKey: explorerKeys.position(color, filters, line.join(" ")),
-    queryFn: ({ signal }) => explorerApi.getPosition(color, filters, line, signal),
+    queryKey: explorerKeys.position(color, filters, line.join(" "), repertoireId),
+    queryFn: ({ signal }) => explorerApi.getPosition(color, filters, line, repertoireId, signal),
     placeholderData: keepPreviousData,
   });
 }

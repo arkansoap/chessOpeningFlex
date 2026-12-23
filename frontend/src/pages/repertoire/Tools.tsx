@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { ErrorNote } from "../../components/common";
 import { errorMessage } from "../../api/client";
 import { exportUrl } from "../../api/repertoire";
-import type { Draft } from "../../api/types";
+import type { Draft, RepertoireSummary } from "../../api/types";
 import { useDraft, useImportPgn } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { explorerLink, numbered, numberedMove } from "../../lib/chess";
@@ -15,8 +15,8 @@ const REASONS = {
   not_analysed: "pas encore analysé",
 } as const;
 
-/** Draft from my games, and PGN import / export. */
-export default function Tools() {
+/** Draft from my games, and PGN import / export, for one repertoire. */
+export default function Tools({ repertoire, several }: { repertoire: RepertoireSummary; several: boolean }) {
   const { color, filters } = useSettings();
   const [minGames, setMinGames] = useState(3);
   const [minShare, setMinShare] = useState(50);
@@ -34,6 +34,7 @@ export default function Tools() {
     setMessage(null);
     try {
       const result = await draftMutation.mutateAsync({
+        repertoireId: repertoire.id,
         color,
         filters,
         options: { min_games: minGames, min_share: minShare / 100, max_loss: 5, dry_run: dryRun },
@@ -53,7 +54,11 @@ export default function Tools() {
     setError(null);
     setMessage(null);
     try {
-      const counts = await importMutation.mutateAsync({ color, pgn: await file.text(), overwrite });
+      const counts = await importMutation.mutateAsync({
+        repertoireId: repertoire.id,
+        pgn: await file.text(),
+        overwrite,
+      });
       setMessage(
         `${plural(counts.added, "coup ajouté", "coups ajoutés")}, ` +
           `${counts.updated} remplacé(s), ${counts.kept} déjà présent(s).`
@@ -65,6 +70,11 @@ export default function Tools() {
 
   return (
     <>
+      {several && (
+        <p className="muted">
+          Dans le répertoire <strong>« {repertoire.name} »</strong>.
+        </p>
+      )}
       <ErrorNote message={error} />
       {message && <p className="note">{message}</p>}
 
@@ -165,7 +175,7 @@ export default function Tools() {
           ou Chessable. À l'import, mes coups sont lus sur la ligne principale et les variantes.
         </p>
         <div className="actions">
-          <a className="btn" href={exportUrl(color)} download>
+          <a className="btn" href={exportUrl(repertoire.id)} download>
             Exporter le répertoire
           </a>
           <button type="button" className="btn" onClick={() => fileInput.current?.click()}>

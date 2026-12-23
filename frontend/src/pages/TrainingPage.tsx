@@ -7,6 +7,7 @@ import type { Scope } from "../api/training";
 import type { ActivityDay, RepertoireEntry } from "../api/types";
 import Board, { type PlayedMove } from "../components/Board";
 import { EmptyState, ErrorNote, PageHeader } from "../components/common";
+import { useRepertoires } from "../hooks/useRepertoire";
 import { useAnswer, useQuestion, useTrainingStats } from "../hooks/useTraining";
 import type { Draw } from "../hooks/useTraining";
 import { explorerLink, numbered, numberedMove, positionOf, squaresOf } from "../lib/chess";
@@ -22,6 +23,8 @@ interface Answered {
   entry: RepertoireEntry;
   /** The wrong move to flash on the board. */
   wrongMove: PlayedMove | null;
+  /** Right with the move of another repertoire: its name, and the move asked. */
+  credited?: { repertoire: string; asked: RepertoireEntry & { repertoire: string } };
 }
 
 const SCOPE_KEY = "chessopeningflex.training.scope";
@@ -36,9 +39,12 @@ function remember(key: string, value: string) {
   }
 }
 
+/** "any", a colour, or the id of one repertoire. */
 function storedScope(): Scope {
   const stored = localStorage.getItem(SCOPE_KEY);
-  return stored === "white" || stored === "black" ? stored : "any";
+  if (stored === "white" || stored === "black") return stored;
+  const id = Number(stored);
+  return stored && Number.isInteger(id) && id > 0 ? id : "any";
 }
 
 /**
@@ -51,6 +57,11 @@ export default function TrainingPage() {
   const [session, setSession] = useState({ asked: 0, correct: 0 });
   const next = useQuestion(draw);
   const stats = useTrainingStats();
+  const repertoires = useRepertoires().data ?? [];
+  // Some colour has several repertoires: the screen names them.
+  const severalRepertoires = (["white", "black"] as const).some(
+    (c) => repertoires.filter((rep) => rep.color === c).length > 1,
+  );
   const answer = useAnswer();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -72,7 +83,7 @@ export default function TrainingPage() {
   };
   const nextQuestion = () => advance({ exclude: question?.entry_id });
   const changeScope = (chosen: Scope) => {
-    remember(SCOPE_KEY, chosen);
+    remember(SCOPE_KEY, String(chosen));
     advance({ scope: chosen });
   };
   // Off: blind review. On: the name of the opening reached, as a hint.
@@ -89,7 +100,8 @@ export default function TrainingPage() {
     if (!question || !next.data || next.isPlaceholderData || answer.isPending) return;
     const drawn = next.data.draw;
     answer.mutate(
-      { entryId: question.entry_id, move: move?.uci ?? "", reveal: move === null },
+      // One repertoire trained: only its own move is right.
+      { entryId: question.entry_id, move: move?.uci ?? "", reveal: move === null, strict: typeof scope === "number" },
       {
         onSuccess: (result) => {
           setAnswered({
@@ -97,11 +109,15 @@ export default function TrainingPage() {
             correct: result.correct,
             entry: result.entry,
             wrongMove: result.correct ? null : move,
+            credited:
+              result.credited_repertoire && result.asked
+                ? { repertoire: result.credited_repertoire, asked: result.asked }
+                : undefined,
           });
           setSession((s) => ({ asked: s.asked + 1, correct: s.correct + (result.correct ? 1 : 0) }));
           if (result.correct) {
             // Long enough to read the note, when there is one.
-            const delay = result.entry.comment ? 2600 : 1100;
+            const delay = result.entry.comment || result.credited_repertoire ? 2600 : 1100;
             timer.current = setTimeout(() => advance({ exclude: question.entry_id }), delay);
           }
         },
@@ -147,6 +163,21 @@ export default function TrainingPage() {
   return (
     <div className="page">
       <PageHeader title="Entraînement">
+        {severalRepertoires && (
+          <select
+            className="scope-select"
+            aria-label="Un seul répertoire"
+            value={typeof scope === "number" ? scope : ""}
+            onChange={(e) => changeScope(e.target.value ? Number(e.target.value) : "any")}
+          >
+            <option value="">Tous les répertoires</option>
+            {repertoires.map((rep) => (
+              <option key={rep.id} value={rep.id}>
+                {rep.name} ({rep.color === "white" ? "Blancs" : "Noirs"})
+              </option>
+            ))}
+          </select>
+        )}
         <div className="segmented" role="group" aria-label="Répertoire à réviser">
           {(["any", "white", "black"] as const).map((s) => (
             <button
@@ -212,6 +243,7 @@ export default function TrainingPage() {
                     À moi de jouer avec les {question.color === "white" ? "blancs" : "noirs"}
                   </strong>
                   <span className="muted">
+                    {severalRepertoires && `« ${question.repertoire} » · `}
                     {question.is_new ? "Nouveau coup" : `Niveau ${LEVEL_LABELS[question.srs_level]}`}
                   </span>
                 </>
@@ -220,6 +252,12 @@ export default function TrainingPage() {
                 <>
                   <strong>✓ {numberedMove(entry.move_san, question.line.length)}</strong>
                   <span className="muted">Prochaine révision dans {LEVEL_LABELS[entry.srs_level]}</span>
+                  {mine?.credited && (
+                    <span className="muted">
+                      C'est ton coup dans « {mine.credited.repertoire} ». Dans « {mine.credited.asked.repertoire} »,
+                      c'est {numberedMove(mine.credited.asked.move_san, question.line.length)} : il reviendra.
+                    </span>
+                  )}
                 </>
               )}
               {phase === "wrong" && entry && (

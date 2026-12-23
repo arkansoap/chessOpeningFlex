@@ -6,7 +6,7 @@ import pytest
 
 from analysis.models import PositionEval
 from config.api import api
-from config.testing import LoggedInClient
+from config.testing import LoggedInClient, rep_url
 from games.chess_utils import board_from, position_key
 from games.models import Game
 from games.tree import GameFilters
@@ -185,13 +185,13 @@ def test_isolated_entry_is_exported():
 
 
 def test_repertoire_api(sample_games):
-    put = client.put("/repertoire/white/entry", json={"line": "", "move": "e4"})
+    put = client.put(rep_url("white", "/entry"), json={"line": "", "move": "e4"})
     assert put.status_code == 200 and put.json()["move_san"] == "e4"
     assert put.json()["comment"] is None and isinstance(put.json()["id"], int)
-    wrong = client.put("/repertoire/white/entry", json={"line": "e4", "move": "e5"})
+    wrong = client.put(rep_url("white", "/entry"), json={"line": "e4", "move": "e5"})
     assert wrong.status_code == 400 and "adversaire" in wrong.json()["detail"]
-    assert client.get("/repertoire/green").status_code == 400
-    rep = client.get("/repertoire/white").json()
+    assert client.get("/repertoires/999999").status_code == 404
+    rep = client.get(rep_url("white")).json()
     assert rep["entries"] == 1 and rep["items"][0]["opening"]
     assert (rep["name"], rep["new"], rep["due"], rep["levels"]) == ("Blancs", 1, 0, {"0": 1})
     view = client.get("/explorer/position", params={"color": "white", "line": ""}).json()
@@ -211,18 +211,20 @@ def test_repertoire_api(sample_games):
     )
     assert client.patch("/repertoire/entry/999999", json={"comment": "x"}).status_code == 404
 
-    export = client.get("/repertoire/white/export.pgn")
+    export = client.get(rep_url("white", "/export.pgn"))
     assert "1. e4" in export.content.decode()
     assert export["Content-Type"] == "application/x-chess-pgn"
-    assert export["Content-Disposition"] == 'attachment; filename="repertoire-white.pgn"'
+    assert export["Content-Disposition"] == 'attachment; filename="repertoire-blancs.pgn"'
 
     draft = client.post(
-        "/repertoire/adopt", params={"color": "white"}, json={"min_games": 2, "min_share": 0.6}
+        rep_url("white", "/adopt"),
+        params={"color": "white"},
+        json={"min_games": 2, "min_share": 0.6},
     ).json()
     assert draft["added"] == 0 and len(draft["additions"]) == 2
     assert RepertoireEntry.objects.count() == 1  # a preview adds nothing
     applied = client.post(
-        "/repertoire/adopt",
+        rep_url("white", "/adopt"),
         params={"color": "white"},
         json={"min_games": 2, "min_share": 0.6, "dry_run": False},
     ).json()
@@ -230,18 +232,18 @@ def test_repertoire_api(sample_games):
 
     assert client.delete(f"/repertoire/entry/{entry_id}").status_code == 204
     assert client.delete(f"/repertoire/entry/{entry_id}").status_code == 404
-    assert client.get("/repertoire/white").json()["entries"] == 2
+    assert client.get(rep_url("white")).json()["entries"] == 2
 
 
 @pytest.mark.django_db
 def test_import_pgn_route():
-    response = client.post("/repertoire/black/import-pgn", data=b"1. e4 c5 2. Nf3 d6 *")
+    response = client.post(rep_url("black", "/import-pgn"), data=b"1. e4 c5 2. Nf3 d6 *")
     assert response.json() == {"added": 2, "updated": 0, "kept": 0}
     again = client.post(
-        "/repertoire/black/import-pgn", data=b"1. e4 e5 *", params={"overwrite": "true"}
+        rep_url("black", "/import-pgn"), data=b"1. e4 e5 *", params={"overwrite": "true"}
     )
     assert again.json() == {"added": 0, "updated": 1, "kept": 0}
-    assert client.post("/repertoire/black/import-pgn", data=b"").status_code == 400
+    assert client.post(rep_url("black", "/import-pgn"), data=b"").status_code == 400
 
 
 @pytest.mark.django_db
@@ -260,7 +262,7 @@ def test_changing_the_move_dates_the_choice():
 @pytest.mark.django_db
 def test_choosing_a_deep_move_fills_my_earlier_moves():
     add("white", "", "e4")
-    put = client.put("/repertoire/white/entry", json={"line": "e4 e5 Nf3 Nc6", "move": "Bb5"})
+    put = client.put(rep_url("white", "/entry"), json={"line": "e4 e5 Nf3 Nc6", "move": "Bb5"})
     filled = put.json()["filled"]
     # 1.e4 was there already; 2.Nf3 is added, never the opponent's moves.
     assert filled == {"added": [{"ply": 2, "san": "Nf3"}], "conflicts": []}
@@ -276,7 +278,7 @@ def test_choosing_a_deep_move_fills_my_earlier_moves():
 @pytest.mark.django_db
 def test_filling_never_overwrites_and_reports_the_conflict():
     add("black", "e4", "c5")
-    put = client.put("/repertoire/black/entry", json={"line": "e4 e5 Nf3", "move": "Nc6"})
+    put = client.put(rep_url("black", "/entry"), json={"line": "e4 e5 Nf3", "move": "Nc6"})
     assert put.json()["filled"] == {
         "added": [],
         "conflicts": [{"ply": 1, "san": "e5", "repertoire_move": "c5"}],
@@ -284,7 +286,7 @@ def test_filling_never_overwrites_and_reports_the_conflict():
     assert services.moves_by_key("black")[key_of("e4")] == "c5"
     # Filling can be turned off.
     RepertoireEntry.objects.all().delete()
-    client.put("/repertoire/black/entry", json={"line": "e4 e5 Nf3", "move": "Nc6", "fill": False})
+    client.put(rep_url("black", "/entry"), json={"line": "e4 e5 Nf3", "move": "Nc6", "fill": False})
     assert RepertoireEntry.objects.count() == 1
 
 
@@ -301,7 +303,7 @@ def test_tree_of_my_repertoire(sample_games):
     add("white", "e4 e5 Nf3 Nc6", "Bb5")
     add("white", "e4 c5", "Nf3")
     add("white", "e4 e5 Nf3 Nf6 Nxe5 d6", "Nf3")  # after a reply the tree does not reach
-    data = client.get("/repertoire/tree", params={"color": "white"}).json()
+    data = client.get(rep_url("white", "/tree"), params={"color": "white"}).json()
     [e4] = data["children"]
     assert e4["san"] == "e4" and e4["mine"] and e4["ply"] == 0 and e4["games"] == 2
     replies = {n["san"]: n for n in e4["children"]}
@@ -330,8 +332,120 @@ def test_tree_expands_a_transposed_position_once():
     add("white", "Nf3 Nf6 g3 g6", "Bg2")
     # 1.Nf3 Nf6 2.g3 g6 and 1.Nf3 g6 2.g3 Nf6 reach the same position.
     add("white", "Nf3 g6", "g3")
-    data = client.get("/repertoire/tree", params={"color": "white"}).json()
+    data = client.get(rep_url("white", "/tree"), params={"color": "white"}).json()
     nodes = list(_walk(data["children"]))
     assert sum(1 for n in nodes if n["san"] == "Bg2") == 1
     assert sum(1 for n in nodes if n.get("transposition")) == 1
     assert data["unreached"] == []
+
+
+@pytest.mark.django_db
+def test_managing_repertoires():
+    listed = client.get("/repertoires").json()
+    assert [(r["name"], r["color"]) for r in listed] == [("Blancs", "white"), ("Noirs", "black")]
+    made = client.post("/repertoires", json={"name": "  Blancs   agressif ", "color": "white"})
+    assert made.status_code == 200 and made.json()["name"] == "Blancs agressif"
+    rid = made.json()["id"]
+    again = client.post("/repertoires", json={"name": "blancs AGRESSIF", "color": "white"})
+    assert again.status_code == 400 and "existe déjà" in again.json()["detail"]
+    # The same name is free for the other colour.
+    assert (
+        client.post("/repertoires", json={"name": "Blancs agressif", "color": "black"}).status_code
+        == 200
+    )
+    assert client.post("/repertoires", json={"name": " ", "color": "white"}).status_code == 400
+    white = client.get("/repertoires", params={"color": "white"}).json()
+    assert [r["name"] for r in white] == ["Blancs", "Blancs agressif"]
+    # The default repertoire of the colour stays the first one.
+    assert services.get_repertoire("white").name == "Blancs"
+
+    renamed = client.patch(f"/repertoires/{rid}", json={"name": "Italienne"})
+    assert renamed.json()["name"] == "Italienne"
+    client.put(f"/repertoires/{rid}/entry", json={"line": "e4 e5", "move": "Nf3"})
+    assert client.get(f"/repertoires/{rid}").json()["entries"] == 2  # with 1.e4 filled
+    assert client.delete(f"/repertoires/{rid}").json() == {"deleted_moves": 2}
+    assert client.get(f"/repertoires/{rid}").status_code == 404
+    only = services.get_repertoire("white").id
+    last = client.delete(f"/repertoires/{only}")
+    assert last.status_code == 400 and "seul répertoire" in last.json()["detail"]
+
+
+@pytest.mark.django_db
+def test_a_twin_starts_from_what_is_already_learnt():
+    first = add("white", "", "e4")[0]
+    RepertoireEntry.objects.filter(pk=first.pk).update(srs_level=4, reviews=5, lapses=1)
+    other = services.create_repertoire("Italienne", "white")
+    twin, _ = add(other, "", "e4")
+    assert (twin.srs_level, twin.reviews, twin.lapses) == (4, 5, 1)
+    # Another move is a new thing to learn; back to the twin's move, its state returns.
+    changed, _ = add(other, "", "d4")
+    assert (changed.srs_level, changed.reviews) == (0, 0)
+    back, _ = add(other, "", "e4")
+    assert (back.srs_level, back.reviews) == (4, 5)
+
+
+@pytest.mark.django_db
+def test_moving_and_copying_a_branch():
+    for line, move in [
+        ("", "e4"),
+        ("e4 e5", "Nf3"),
+        ("e4 e5 Nf3 Nc6", "Bc4"),
+        ("e4 e5 Nf3 Nc6 Bc4 Bc5", "c3"),
+        ("e4 e5 Nf3 Nc6 Bc4 Nf6", "d3"),
+        ("e4 c5", "Nf3"),
+    ]:
+        add("white", line, move)
+    main = services.get_repertoire("white")
+    italian = services.create_repertoire("Italienne", "white")
+    copied = client.post(
+        f"/repertoires/{main.id}/branch",
+        json={"line": "e4 e5 Nf3 Nc6", "target": italian.id, "mode": "copy"},
+    ).json()
+    # Bc4, c3 and d3 copied; 1.e4 and 2.Nf3 filled so that the branch is reached.
+    assert copied["moved"] == 3 and copied["conflicts"] == []
+    assert [m["san"] for m in copied["filled"]["added"]] == ["e4", "Nf3"]
+    assert main.entries.count() == 6 and italian.entries.count() == 5
+
+    sicilian = services.create_repertoire("Sicilienne", "white")
+    add(sicilian, "", "e4")
+    moved = client.post(
+        f"/repertoires/{main.id}/branch", json={"line": "e4 c5", "target": sicilian.id}
+    ).json()
+    assert moved["moved"] == 1 and moved["filled"]["added"] == []
+    assert services.moves_by_key(sicilian) == {key_of(""): "e4", key_of("e4 c5"): "Nf3"}
+    assert key_of("e4 c5") not in services.moves_by_key(main)
+
+    # Where the target plays another move, the move stays and is reported.
+    other = services.create_repertoire("Autre", "white")
+    add(other, "e4 e5 Nf3 Nc6", "Bb5")
+    clash = client.post(
+        f"/repertoires/{main.id}/branch", json={"line": "e4 e5 Nf3 Nc6", "target": other.id}
+    ).json()
+    assert (
+        clash["conflicts"][0]["san"] == "Bc4" and clash["conflicts"][0]["repertoire_move"] == "Bb5"
+    )
+    assert services.moves_by_key(main)[key_of("e4 e5 Nf3 Nc6")] == "Bc4"
+    black = services.get_repertoire("black")
+    wrong = client.post(f"/repertoires/{main.id}/branch", json={"line": "", "target": black.id})
+    assert wrong.status_code == 400
+    empty = client.post(f"/repertoires/{main.id}/branch", json={"line": "d4", "target": other.id})
+    assert empty.status_code == 400
+
+
+def test_games_belong_to_the_repertoire_they_follow(sample_games):
+    # White games: A 1.e4 e5 2.Nf3 Nc6 3.Bb5, B 1.e4 e5 2.Nf3 Nc6 3.Bc4, C 1.Nf3 Nc6 2.e4.
+    main = services.get_repertoire("white")
+    reti = services.create_repertoire("Réti", "white")
+    add(main, "", "e4")
+    add(main, "e4 e5", "Nf3")
+    add(reti, "", "Nf3")
+    all_games = coverage.coverage(GameFilters(color="white"))
+    assert all_games["games"] == 3 and all_games["with_gap"] == 3
+    # A and B stop after 2...Nc6 in the main one; C after 1...Nc6 in the Réti.
+    gaps = {tuple(g["line"]): g for g in all_games["gaps"]}
+    assert gaps[("e4", "e5", "Nf3", "Nc6")]["repertoire_ids"] == [main.id]
+    assert gaps[("Nf3", "Nc6")]["repertoire_ids"] == [reti.id]
+    assert coverage.coverage(GameFilters(color="white"), reti.id)["games"] == 1
+    assert coverage.coverage(GameFilters(color="white"), main.id)["games"] == 2
+    review = client.get("/repertoire/white/review", params={"repertoire": reti.id}).json()
+    assert [r["line"] for r in review] == [["Nf3", "Nc6"]]

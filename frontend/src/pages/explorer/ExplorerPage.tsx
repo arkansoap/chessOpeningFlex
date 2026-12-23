@@ -14,7 +14,7 @@ import {
   Tabs,
 } from "../../components/common";
 import { usePosition } from "../../hooks/useExplorer";
-import { useSetMove } from "../../hooks/useRepertoire";
+import { useActiveRepertoire, useSetMove } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { formatEval, lineToParam, paramToLine, positionOf, squaresOf } from "../../lib/chess";
 import { plural } from "../../lib/format";
@@ -46,7 +46,8 @@ export default function ExplorerPage() {
 
   // The board follows the URL at once; statistics arrive a moment later.
   const local = useMemo(() => positionOf(line), [line]);
-  const position = usePosition(color, filters, line);
+  const { active } = useActiveRepertoire(color);
+  const position = usePosition(color, filters, line, active?.id);
   const setMove = useSetMove();
   // Forgets the error of the last choice when the position changes.
   const resetSetMove = setMove.reset;
@@ -89,10 +90,13 @@ export default function ExplorerPage() {
   };
 
   // Choosing a move refreshes the position by itself (hooks/useRepertoire.ts).
-  const choose = (move: MoveRow) => setMove.mutate({ color, line, move: move.uci });
+  // Written to the repertoire the position was read with: the active one.
+  const choose = (move: MoveRow) => {
+    if (data) setMove.mutate({ repertoireId: data.repertoire_id, line, move: move.uci });
+  };
   const adoptLast = () => {
-    if (line.length === 0) return;
-    setMove.mutate({ color, line: line.slice(0, -1), move: line[line.length - 1] });
+    if (line.length === 0 || !data) return;
+    setMove.mutate({ repertoireId: data.repertoire_id, line: line.slice(0, -1), move: line[line.length - 1] });
   };
 
   const arrows = useMemo(() => {

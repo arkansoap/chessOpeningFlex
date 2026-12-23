@@ -22,8 +22,8 @@ from analysis.engine import EngineUnavailable
 from explorer.api import router as explorer_router
 from games.api import router as games_router
 from games.chess_utils import InvalidLine
-from repertoire.api import repertoire_router, training_router
-from repertoire.services import RepertoireError
+from repertoire.api import repertoire_router, repertoires_router, training_router
+from repertoire.services import RepertoireError, RepertoireNotFound
 
 api = NinjaAPI(
     title="ChessOpeningFlex API",
@@ -37,6 +37,7 @@ api.add_router("/auth", auth_router, tags=["auth"])
 api.add_router("", games_router, tags=["games"])
 api.add_router("/explorer", explorer_router, tags=["explorer"])
 api.add_router("", analysis_router, tags=["analysis"])
+api.add_router("/repertoires", repertoires_router, tags=["repertoire"])
 api.add_router("/repertoire", repertoire_router, tags=["repertoire"])
 api.add_router("/training", training_router, tags=["training"])
 
@@ -56,6 +57,11 @@ def on_invalid_line(request: HttpRequest, exc: InvalidLine):
 @api.exception_handler(RepertoireError)
 def on_repertoire_error(request: HttpRequest, exc: RepertoireError):
     return api.create_response(request, {"detail": str(exc)}, status=400)
+
+
+@api.exception_handler(RepertoireNotFound)
+def on_repertoire_not_found(request: HttpRequest, exc: RepertoireNotFound):
+    return api.create_response(request, {"detail": str(exc)}, status=404)
 
 
 @api.exception_handler(EngineUnavailable)

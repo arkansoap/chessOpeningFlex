@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import MiniBoard from "../../components/MiniBoard";
 import { EmptyState, ErrorNote } from "../../components/common";
 import { errorMessage } from "../../api/client";
-import type { Coverage, Gap } from "../../api/types";
-import { useSetMove } from "../../hooks/useRepertoire";
+import type { Coverage, Gap, RepertoireSummary } from "../../api/types";
+import { useActiveRepertoire, useSetMove } from "../../hooks/useRepertoire";
 import { useSettings } from "../../hooks/useSettings";
 import { explorerLink, numbered } from "../../lib/chess";
 import { formatDate, plural } from "../../lib/format";
@@ -13,9 +13,17 @@ import { formatDate, plural } from "../../lib/format";
  * Positions where my games leave the repertoire because I have not chosen a
  * move there, most frequent first: the next ones to prepare.
  */
-export default function GapsList({ coverage }: { coverage: Coverage | undefined }) {
+export default function GapsList({
+  coverage,
+  target,
+}: {
+  coverage: Coverage | undefined;
+  /** The repertoire shown, written to; absent when all are shown together. */
+  target?: RepertoireSummary;
+}) {
   const { color } = useSettings();
   const setMove = useSetMove();
+  const reps = useActiveRepertoire(color);
   const [shown, setShown] = useState(20);
 
   if (!coverage) return <p className="muted">Chargement…</p>;
@@ -34,8 +42,17 @@ export default function GapsList({ coverage }: { coverage: Coverage | undefined 
     );
   }
 
+  /** Where a move chosen for a gap goes: the repertoire shown, else the only one the
+   * games followed up to there, else the active one. */
+  const targetOf = (gap: Gap) =>
+    target ??
+    (gap.repertoire_ids.length === 1 ? reps.list.find((rep) => rep.id === gap.repertoire_ids[0]) : undefined) ??
+    reps.active;
   // Once chosen, the gap is covered: the list refreshes by itself.
-  const choose = (gap: Gap, san: string) => setMove.mutate({ color, line: gap.line, move: san });
+  const choose = (gap: Gap, san: string) => {
+    const into = targetOf(gap);
+    if (into) setMove.mutate({ repertoireId: into.id, line: gap.line, move: san });
+  };
 
   return (
     <>
@@ -55,7 +72,10 @@ export default function GapsList({ coverage }: { coverage: Coverage | undefined 
               <div className="leak__head">
                 <strong>{plural(gap.games, "partie")}</strong>
               </div>
-              <div className="muted">{gap.opening ?? ""}</div>
+              <div className="muted">
+                {gap.opening ?? ""}
+                {!target && reps.several && ` · dans « ${targetOf(gap)?.name} »`}
+              </div>
               <p className="leak__line">{numbered(gap.line) || "Position de départ"}</p>
             </div>
             <div className="leak__body">

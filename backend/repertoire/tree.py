@@ -10,14 +10,15 @@ shallowest occurrence.
 """
 
 from collections import deque
+from dataclasses import replace
 
 import chess
 
 from games.chess_utils import position_key
 from games.tree import GameFilters, Graph, load_graph
 
-from .models import RepertoireEntry
-from .services import entries_by_key, get_repertoire
+from .models import Repertoire, RepertoireEntry
+from .services import entries_by_key, resolve
 
 # A line deeper than this stops the tree: no opening repertoire goes that far.
 MAX_PLY = 60
@@ -34,16 +35,17 @@ def _node(board: chess.Board, move: chess.Move, line: list[str], ply: int, mine:
     }
 
 
-def build_tree(filters: GameFilters) -> dict:
-    """The tree of my repertoire for `filters.color`, with game counts from `filters`.
+def build_tree(target: "Repertoire | str", filters: GameFilters) -> dict:
+    """The tree of one repertoire, with game counts from `filters` (of its colour).
 
     Returns the root's children, the number of my moves placed in the tree, and the
-    entries the tree never reaches (chosen after a move order my repertoire avoids).
+    entries the tree never reaches (chosen after a move order the repertoire avoids).
     """
-    color = filters.color
+    rep = resolve(target)
+    color = rep.color
     me = chess.WHITE if color == "white" else chess.BLACK
-    entries = entries_by_key(get_repertoire(color))
-    graph: Graph = load_graph(filters)
+    entries = entries_by_key(rep)
+    graph: Graph = load_graph(replace(filters, color=color))
 
     root: dict = {"children": []}
     expanded: set[str] = set()
@@ -114,6 +116,8 @@ def build_tree(filters: GameFilters) -> dict:
         if e.id not in placed
     ]
     return {
+        "repertoire_id": rep.id,
+        "name": rep.name,
         "color": color,
         "children": root["children"],
         "placed": len(placed),

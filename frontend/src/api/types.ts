@@ -114,6 +114,11 @@ export interface PositionView {
   score: number;
   moves: MoveRow[];
   repertoire: RepertoireEntry | null;
+  /** The repertoire read (the active one, or the default one of the colour). */
+  repertoire_id: number;
+  repertoire_name: string;
+  /** My move here in my other repertoires of the colour (my turn only). */
+  other_repertoires: { id: number; name: string; move_san: string }[];
   /** The move that led here when it was mine, and whether it is my repertoire move. */
   last_move: { san: string; uci: string; is_repertoire: boolean; repertoire_move: string | null } | null;
   eval: (Evaluation & { best_san: string | null; best_uci: string | null; pv_san: string | null }) | null;
@@ -172,6 +177,12 @@ export interface Leak {
   repertoire_level: number | null;
   /** When the repertoire move was chosen, once the leak is fixed. */
   fixed_at: string | null;
+  /** The repertoire holding the correction. */
+  fixed_in: string | null;
+  /** The repertoires that still play the leaking move. */
+  still_in: string[];
+  /** Where the correction belongs: the first repertoire whose lines lead here. */
+  target_repertoire_id: number | null;
   opening: string | null;
   loss: number;
   loss_cp: number | null;
@@ -215,6 +226,8 @@ export interface TreeNode {
 }
 
 export interface RepertoireTree {
+  repertoire_id: number;
+  name: string;
   color: Color;
   children: TreeNode[];
   placed: number;
@@ -222,14 +235,31 @@ export interface RepertoireTree {
   unreached: { entry_id: number; line: string[]; move_san: string }[];
 }
 
-export interface RepertoireData {
+/** One of my repertoires: a name, a colour, its size and training state. */
+export interface RepertoireSummary {
+  id: number;
   color: Color;
   name: string;
+  /** Order within the colour; the first one is the default repertoire. */
+  position: number;
   entries: number;
   new: number;
   due: number;
   levels: Record<string, number>;
+}
+
+export interface RepertoireData extends RepertoireSummary {
   items: RepertoireEntry[];
+}
+
+/** Result of moving or copying a branch to another repertoire. */
+export interface BranchResult {
+  moved: number;
+  /** The same move was already in the target. */
+  merged: number;
+  /** Left in place: the target plays another move there. */
+  conflicts: { line: string[]; ply: number; san: string; repertoire_move: string }[];
+  filled: FillReport;
 }
 
 export interface PlayedCount {
@@ -243,6 +273,8 @@ export interface Gap {
   played: PlayedCount[];
   last_played: string | null;
   opening: string | null;
+  /** The repertoires the games followed up to here. */
+  repertoire_ids: number[];
 }
 export interface Deviation extends Gap {
   entry_id: number;
@@ -268,6 +300,7 @@ export interface ReviewItem {
   expected: string | null;
   entry_id: number | null;
   followed: number;
+  repertoire_ids: number[];
 }
 
 export interface DraftAddition {
@@ -300,6 +333,8 @@ export interface Draft {
 export interface Question {
   entry_id: number;
   color: Color;
+  /** Name of the repertoire the move is asked from. */
+  repertoire: string;
   fen: string;
   line: string[];
   /** Name of the position before my move, for the hint; null at the start. */
@@ -313,7 +348,11 @@ export interface NextQuestion {
 }
 export interface AnswerResult {
   correct: boolean;
+  /** The move credited: the one asked, or my move in another repertoire. */
   entry: RepertoireEntry;
+  /** Set when my move was the one of another repertoire. */
+  credited_repertoire?: string;
+  asked?: RepertoireEntry & { repertoire: string };
 }
 export interface ActivityDay {
   /** Local day of the server (Europe/Paris), `YYYY-MM-DD`. */

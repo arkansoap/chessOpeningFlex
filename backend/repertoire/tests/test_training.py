@@ -117,3 +117,35 @@ def test_the_opening_hint_names_the_position_before_my_move():
     RepertoireEntry.objects.all().delete()
     add("white", "", "e4")
     assert srs.next_question("white")["question"]["opening"] is None
+
+
+def test_twins_are_asked_once_and_answered_together():
+    main = services.get_repertoire("white")
+    italian = services.create_repertoire("Italienne", "white")
+    add("white", "", "e4")
+    twin, _ = services.upsert_entry(italian, *board_from(""), "e4")
+    assert srs.next_question("white")["remaining"] == 1
+    assert srs.next_question(None, repertoire_id=italian.id)["question"]["entry_id"] == twin.id
+    asked = srs.next_question("white")["question"]
+    assert asked["repertoire"] in ("Blancs", "Italienne")
+    assert srs.answer(asked["entry_id"], "e4")["correct"]
+    levels = set(RepertoireEntry.objects.values_list("srs_level", flat=True))
+    assert levels == {1}  # both moved
+    assert main.entries.get().reviews == italian.entries.get().reviews == 1
+
+
+def test_any_scope_accepts_the_move_of_another_repertoire():
+    main = services.get_repertoire("white")
+    london = services.create_repertoire("Londres", "white")
+    e4 = add("white", "", "e4")
+    d4, _ = services.upsert_entry(london, *board_from(""), "d4")
+    result = srs.answer(e4.id, "d4")
+    assert result["correct"] and result["credited_repertoire"] == "Londres"
+    assert result["asked"]["move_san"] == "e4" and result["asked"]["repertoire"] == "Blancs"
+    d4.refresh_from_db()
+    e4.refresh_from_db()
+    assert (d4.srs_level, e4.reviews) == (1, 0)  # e4 stays to be asked
+    # Training one repertoire: only its own move.
+    strict = srs.answer(e4.id, "d4", strict=True)
+    assert not strict["correct"] and "credited_repertoire" not in strict
+    assert main.entries.get().lapses == 1

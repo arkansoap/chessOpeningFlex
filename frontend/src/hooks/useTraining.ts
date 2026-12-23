@@ -54,8 +54,8 @@ export function useQuestion(draw: Draw) {
 export function useAnswer() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ entryId, move, reveal }: { entryId: number; move: string; reveal: boolean }) =>
-      trainingApi.answer(entryId, move, reveal),
+    mutationFn: ({ entryId, move, reveal, strict }: { entryId: number; move: string; reveal: boolean; strict?: boolean }) =>
+      trainingApi.answer(entryId, move, reveal, strict),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: trainingKeys.stats });
       void client.invalidateQueries({ queryKey: repertoireKeys.all });

@@ -19,8 +19,9 @@ def get_position(
     q: Query[FiltersQuery],
     line: str | None = Query(None, description="SAN moves from the start, space-separated"),
     fen: str | None = None,
+    repertoire: int | None = Query(None, description="Repertoire to read (default one if absent)"),
 ):
-    return position_view(q.filters(), line, fen)
+    return position_view(q.filters(), line, fen, repertoire_id=repertoire)
 
 
 @router.get("/openings", summary="My results opening by opening")

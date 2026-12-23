@@ -1,6 +1,8 @@
 """Spaced repetition over the repertoire, one position at a time.
 
-Each entry ("in this position I play that move") has its own level. A correct answer
+Each entry ("in this position I play that move") has its own level; twins (the same move
+in the same position in several repertoires of a colour) are one thing to remember: they
+are asked once and an answer moves them together. A correct answer
 moves it one level up and pushes the next review further away; a wrong one sends it back
 to the start. Intervals follow the usual ladder of opening trainers: 4 h, 1 d, 3 d, 1 w,
 2 w, 1 month, 3 months, 6 months.
@@ -18,7 +20,7 @@ from games import openings
 from games.models import COLORS
 
 from .models import RepertoireEntry, ReviewLog
-from .services import entry_dict, is_due
+from .services import SRS_FIELDS, entry_dict, is_due, twins
 
 INTERVALS = [
     timedelta(0),  # level 0: to learn
@@ -36,14 +38,26 @@ LEARNED_LEVEL = 4  # a week or more between two reviews
 LONG_AGO = datetime.min.replace(tzinfo=UTC)
 
 
-def _entries(color: str | None) -> list[RepertoireEntry]:
-    entries = RepertoireEntry.objects.select_related("repertoire")
+def _entries(color: str | None, repertoire_id: int | None = None) -> list[RepertoireEntry]:
+    """Entries to train, one per twin group unless a single repertoire is asked."""
+    entries = RepertoireEntry.objects.select_related("repertoire").order_by("id")
+    if repertoire_id is not None:
+        return list(entries.filter(repertoire_id=repertoire_id))
     if color in COLORS:
         entries = entries.filter(repertoire__color=color)
-    return list(entries)
+    seen: set[tuple[str, str, str]] = set()
+    out = []
+    for entry in entries:
+        twin_key = (entry.repertoire.color, entry.position_key, entry.move_uci)
+        if twin_key not in seen:
+            seen.add(twin_key)
+            out.append(entry)
+    return out
 
 
-def queue(color: str | None, mode: str = "due") -> list[RepertoireEntry]:
+def queue(
+    color: str | None, mode: str = "due", repertoire_id: int | None = None
+) -> list[RepertoireEntry]:
     """Entries to ask, in order.
 
     "due": reviews that are due first (oldest first), then new moves starting with the
@@ -51,7 +65,7 @@ def queue(color: str | None, mode: str = "due") -> list[RepertoireEntry]:
     "all": everything, least recently seen first.
     """
     now = timezone.now()
-    items = _entries(color)
+    items = _entries(color, repertoire_id)
     if mode == "all":
         return sorted(items, key=lambda e: (e.last_reviewed_at or LONG_AGO, len(e.line_san), e.id))
     return sorted(
@@ -65,8 +79,13 @@ def queue(color: str | None, mode: str = "due") -> list[RepertoireEntry]:
     )
 
 
-def next_question(color: str | None, mode: str = "due", exclude: int | None = None) -> dict:
-    items = queue(color, mode)
+def next_question(
+    color: str | None,
+    mode: str = "due",
+    exclude: int | None = None,
+    repertoire_id: int | None = None,
+) -> dict:
+    items = queue(color, mode, repertoire_id)
     remaining = len(items)
     candidates = [e for e in items if e.id != exclude] or items
     if not candidates:
@@ -81,6 +100,7 @@ def next_question(color: str | None, mode: str = "due", exclude: int | None = No
         "question": {
             "entry_id": entry.id,
             "color": entry.repertoire.color,
+            "repertoire": entry.repertoire.name,
             "fen": entry.fen,
             "line": line,
             "opening": {"name": opening.name, "eco": opening.eco} if opening else None,
@@ -91,10 +111,12 @@ def next_question(color: str | None, mode: str = "due", exclude: int | None = No
 
 
 @transaction.atomic
-def answer(entry_id: int, move: str, reveal: bool = False) -> dict | None:
-    """Check an answer and reschedule the entry.
+def answer(entry_id: int, move: str, reveal: bool = False, strict: bool = False) -> dict | None:
+    """Check an answer and reschedule the entry with its twins.
 
-    `reveal` records a failure without a move ("show me the answer").
+    `reveal` records a failure without a move ("show me the answer"). Unless `strict`
+    (training one repertoire), my move in another repertoire of the colour for the same
+    position is right too: that move is credited, and the one asked stays due.
     """
     entry = (
         RepertoireEntry.objects.select_for_update(of=("self",))
@@ -104,33 +126,61 @@ def answer(entry_id: int, move: str, reveal: bool = False) -> dict | None:
     )
     if entry is None:
         return None
-    correct = False
+    played = None
     if not reveal:
         board = chess.Board(entry.fen)
         try:
-            played = board.parse_san(move)
+            played = board.parse_san(move).uci()
         except ValueError:
             try:
-                played = chess.Move.from_uci(move)
+                played = chess.Move.from_uci(move).uci()
             except ValueError:
                 played = None
-        correct = played is not None and played.uci() == entry.move_uci
+
+    credited = entry
+    if played is not None and played != entry.move_uci and not strict:
+        other = (
+            RepertoireEntry.objects.select_related("repertoire")
+            .filter(
+                repertoire__color=entry.repertoire.color,
+                position_key=entry.position_key,
+                move_uci=played,
+            )
+            .order_by("repertoire__position", "id")
+            .first()
+        )
+        if other is not None:
+            credited = other
+    correct = played is not None and played == credited.move_uci
 
     now = timezone.now()
     if correct:
-        entry.srs_level = min(entry.srs_level + 1, MAX_LEVEL)
-        entry.due_at = now + INTERVALS[entry.srs_level]
+        credited.srs_level = min(credited.srs_level + 1, MAX_LEVEL)
+        credited.due_at = now + INTERVALS[credited.srs_level]
     else:
-        entry.srs_level = 0
-        entry.due_at = now
-        entry.lapses += 1
-    entry.reviews += 1
-    entry.last_reviewed_at = now
-    entry.save()
+        credited.srs_level = 0
+        credited.due_at = now
+        credited.lapses += 1
+    credited.reviews += 1
+    credited.last_reviewed_at = now
+    credited.save()
+    for twin in twins(credited):
+        if twin.pk != credited.pk:
+            for name in SRS_FIELDS:
+                setattr(twin, name, getattr(credited, name))
+            twin.save(update_fields=list(SRS_FIELDS))
     ReviewLog.objects.create(
-        entry_id=entry.id, color=entry.repertoire.color, correct=correct, reviewed_at=now
+        entry_id=credited.id, color=credited.repertoire.color, correct=correct, reviewed_at=now
     )
-    return {"correct": correct, "entry": entry_dict(entry, with_opening=True)}
+    result = {"correct": correct, "entry": entry_dict(credited, with_opening=True)}
+    if credited.pk != entry.pk:
+        # Right, but the move of another repertoire: the one asked is shown too.
+        result["credited_repertoire"] = credited.repertoire.name
+        result["asked"] = {
+            **entry_dict(entry, with_opening=True),
+            "repertoire": entry.repertoire.name,
+        }
+    return result
 
 
 def stats(days: int = 30) -> dict:

@@ -2,7 +2,7 @@
 
 from analysis.models import PositionEval
 from config.api import api
-from config.testing import LoggedInClient
+from config.testing import LoggedInClient, rep_url
 from explorer.position_view import position_view
 from games.chess_utils import board_from, position_key
 from games.tree import GameFilters
@@ -74,7 +74,7 @@ def test_last_move_can_be_adopted(sample_games):
     assert view["last_move"] == {
         "san": "d4", "uci": "d2d4", "is_repertoire": False, "repertoire_move": None,
     }  # fmt: skip
-    client.put("/repertoire/white/entry", json={"line": "", "move": "d4"})
+    client.put(rep_url("white", "/entry"), json={"line": "", "move": "d4"})
     view = client.get("/explorer/position", params={"color": "white", "line": "d4"}).json()
     assert view["last_move"]["is_repertoire"] is True
     other = client.get("/explorer/position", params={"color": "white", "line": "e4"}).json()
@@ -87,8 +87,31 @@ def test_last_move_can_be_adopted(sample_games):
 
 def test_covered_replies_are_listed(sample_games):
     """After 1.e4, a reply I have an answer to shows up even if nobody played it."""
-    client.put("/repertoire/white/entry", json={"line": "e4 c6", "move": "d4"})
+    client.put(rep_url("white", "/entry"), json={"line": "e4 c6", "move": "d4"})
     view = client.get("/explorer/position", params={"color": "white", "line": "e4"}).json()
     moves = {m["san"]: m for m in view["moves"]}
     assert (moves["c6"]["games"], moves["c6"]["covered"], moves["c6"]["answer"]) == (0, True, "d4")
     assert moves["e5"]["covered"] is False and moves["e5"]["answer"] is None
+
+
+def test_position_reads_the_chosen_repertoire(sample_games):
+    from repertoire import services
+
+    main = services.get_repertoire("white")
+    london = services.create_repertoire("Londres", "white")
+    client.put(rep_url("white", "/entry"), json={"line": "", "move": "e4"})
+    client.put(f"/repertoires/{london.id}/entry", json={"line": "", "move": "d4"})
+    default = client.get("/explorer/position", params={"color": "white", "line": ""}).json()
+    assert default["repertoire_id"] == main.id and default["repertoire"]["move_san"] == "e4"
+    assert default["other_repertoires"] == [{"id": london.id, "name": "Londres", "move_san": "d4"}]
+    chosen = client.get(
+        "/explorer/position", params={"color": "white", "line": "", "repertoire": london.id}
+    ).json()
+    assert chosen["repertoire_name"] == "Londres" and chosen["repertoire"]["move_san"] == "d4"
+    assert next(m for m in chosen["moves"] if m["san"] == "d4")["is_repertoire"]
+    # A repertoire of the other colour falls back on the default one.
+    black = services.get_repertoire("black")
+    other = client.get(
+        "/explorer/position", params={"color": "white", "line": "", "repertoire": black.id}
+    ).json()
+    assert other["repertoire_id"] == main.id

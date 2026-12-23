@@ -8,6 +8,7 @@ from analysis.models import PositionEval
 from games import openings
 from games.chess_utils import board_from, position_key
 from games.tree import GameFilters, games_through, moves_from, score
+from repertoire.models import Repertoire, RepertoireEntry
 from repertoire.services import entries_by_key, entry_dict, get_repertoire
 
 
@@ -16,14 +17,21 @@ def position_view(
     line: str | None = None,
     fen: str | None = None,
     recent_games: int = 8,
+    repertoire_id: int | None = None,
 ) -> dict:
+    """`repertoire_id`: the repertoire to read (the default one of the colour when it is
+    missing or of the other colour)."""
     board, sans = board_from(line, fen)
     key = position_key(board)
     color = filters.color
     my_turn = (board.turn == chess.WHITE) == (color == "white")
 
     edges = moves_from(key, filters)
-    entries = entries_by_key(get_repertoire(color))
+    rep = (
+        Repertoire.objects.filter(pk=repertoire_id, color=color).first() if repertoire_id else None
+    )
+    rep = rep or get_repertoire(color)
+    entries = entries_by_key(rep)
     entry = entries.get(key) if my_turn else None
 
     # Positions one move away: every legal move, so that repertoire moves and covered
@@ -120,6 +128,18 @@ def position_view(
         "score": round(score(wins, draws, losses), 1),
         "moves": moves,
         "repertoire": entry_dict(entry) if entry else None,
+        "repertoire_id": rep.id,
+        "repertoire_name": rep.name,
+        # My move here in my other repertoires of the colour.
+        "other_repertoires": [
+            {"id": e.repertoire_id, "name": e.repertoire.name, "move_san": e.move_san}
+            for e in RepertoireEntry.objects.filter(repertoire__color=color, position_key=key)
+            .exclude(repertoire=rep)
+            .select_related("repertoire")
+            .order_by("repertoire__position", "repertoire_id")
+        ]
+        if my_turn
+        else [],
         "last_move": last_move,
         "eval": {**white_pov(here), **best_line(here)} if here else None,
         "recent_games": games_through(key, filters, recent_games) if total else [],

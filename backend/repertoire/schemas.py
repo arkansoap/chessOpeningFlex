@@ -17,6 +17,23 @@ class EntryIn(Schema):
     fill: bool = True
 
 
+class RepertoireIn(Schema):
+    name: str
+    color: Literal["white", "black"]
+
+
+class RepertoireRenameIn(Schema):
+    name: str
+
+
+class BranchIn(Schema):
+    """The branch starting at the position reached by `line`, sent to `target`."""
+
+    line: str | None = None
+    target: int
+    mode: Literal["move", "copy"] = "move"
+
+
 class EntryCommentIn(Schema):
     comment: str | None = None
 
@@ -33,6 +50,8 @@ class AnswerIn(Schema):
     entry_id: int
     move: str = ""
     reveal: bool = False
+    # Training one repertoire: only its own move is right.
+    strict: bool = False
 
 
 TrainingColor = Literal["white", "black", "any"]

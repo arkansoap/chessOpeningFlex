@@ -14,7 +14,7 @@ from games import openings
 from games.chess_utils import board_from_key, win_percent
 from games.tree import GameFilters, Graph, load_graph
 from jobs import services as jobs
-from repertoire.services import Choice
+from repertoire.services import Choice, reached_keys, repertoires
 
 from .engine import EngineService, engine_service, evaluate
 from .models import PositionEval
@@ -135,18 +135,23 @@ def move_loss(before: PositionEval | None, after: PositionEval | None) -> dict |
     }
 
 
-def leak_status(choice: Choice | None, move_uci: str, last_played) -> str:
-    """Where I stand on a leak.
+def leak_status(choices: list[Choice], move_uci: str, last_played) -> tuple[str, Choice | None]:
+    """Where I stand on a leak, given my moves there in each repertoire of the colour.
 
-    - "open": no repertoire move here, or the leaking move itself is in the repertoire;
-    - "fixed": the repertoire holds another move;
-    - "relapse": fixed, but a game played since still has the leaking move.
+    - "open": no repertoire plays another move, or one still plays the leaking move;
+    - "fixed": the repertoires that have a move here play another one;
+    - "relapse": fixed, but a game played since the first correction still has it.
+    Returns the status and the correction (the first repertoire's other move).
     """
-    if choice is None or choice.uci == move_uci:
-        return "open"
-    if last_played is not None and last_played > choice.chosen_at:
-        return "relapse"
-    return "fixed"
+    if any(c.uci == move_uci for c in choices):
+        return "open", None
+    if not choices:
+        return "open", None
+    correction = choices[0]
+    first_fix = min(c.chosen_at for c in choices)
+    if last_played is not None and last_played > first_fix:
+        return "relapse", correction
+    return "fixed", correction
 
 
 # Relapses first, then the open leaks, then the fixed ones; the most costly first in each.
@@ -157,12 +162,18 @@ def find_leaks(
     filters: GameFilters,
     min_games: int = 2,
     min_loss: float = INACCURACY,
-    repertoire: Mapping[str, Choice] | None = None,
+    repertoire: Mapping[str, list[Choice]] | None = None,
 ) -> list[dict]:
-    """My repeated moves that lose at least `min_loss` points of expected score."""
+    """My repeated moves that lose at least `min_loss` points of expected score.
+
+    `repertoire`: my moves by position, one per repertoire (choices_by_key). Each leak
+    names the repertoire its correction belongs in (`target_repertoire_id`): the first one
+    whose lines lead to the position, if any.
+    """
     graph = load_graph(filters)
     evals = load_evals()
     repertoire = repertoire or {}
+    reaching = [(rep.id, reached_keys(rep)) for rep in repertoires(filters.color)]
     leaks: list[dict] = []
     for key, path in graph.paths().items():
         if not graph.is_my_turn(key):
@@ -172,7 +183,8 @@ def find_leaks(
             continue
         moves = graph.moves(key)
         total = sum(e.games for e in moves)
-        choice = repertoire.get(key)
+        choices = repertoire.get(key, [])
+        target = next((rid for rid, keys in reaching if key in keys), None)
         for edge in moves:
             if edge.games < min_games or edge.uci == before.best_uci:
                 continue
@@ -180,7 +192,8 @@ def find_leaks(
             if cost is None or cost["loss"] < min_loss:
                 continue
             opening = openings.classify_line(path)
-            status = leak_status(choice, edge.uci, edge.last_played)
+            status, choice = leak_status(choices, edge.uci, edge.last_played)
+            still = [c for c in choices if c.uci == edge.uci]
             leaks.append(
                 {
                     "key": key,
@@ -193,11 +206,13 @@ def find_leaks(
                     "severity": severity(cost["loss"]),
                     "weight": round(edge.games * cost["loss"], 1),
                     "status": status,
-                    "repertoire_move": choice.san if choice else None,
+                    # The correction, or the leaking move itself when a repertoire holds it.
+                    "repertoire_move": choice.san if choice else (still[0].san if still else None),
                     "repertoire_level": choice.srs_level if choice else None,
-                    "fixed_at": (
-                        choice.chosen_at.isoformat() if choice and status != "open" else None
-                    ),
+                    "fixed_at": (min(c.chosen_at for c in choices).isoformat() if choice else None),
+                    "fixed_in": choice.repertoire_name if choice else None,
+                    "still_in": [c.repertoire_name for c in still],
+                    "target_repertoire_id": target,
                     "opening": opening.name if opening else None,
                     **cost,
                 }

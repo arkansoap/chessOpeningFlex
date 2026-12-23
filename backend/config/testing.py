@@ -20,3 +20,10 @@ class LoggedInClient(TestClient):
         if params:
             path = f"{path}?{urlencode(params)}"
         return super().request(method, path, data, json, **request_params)
+
+
+def rep_url(color: str, suffix: str = "") -> str:
+    """URL of the default repertoire of a colour, as the routes `/repertoires/{id}...`."""
+    from repertoire.services import get_repertoire
+
+    return f"/repertoires/{get_repertoire(color).id}{suffix}"

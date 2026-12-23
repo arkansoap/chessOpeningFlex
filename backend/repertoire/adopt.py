@@ -6,17 +6,21 @@ then it continues through every reply opponents have actually played against me 
 enough.
 """
 
+from dataclasses import replace
+
 import chess
 
 from analysis.leaks import load_evals, move_loss
 from games.chess_utils import START_KEY, board_from_key, position_key
 from games.tree import GameFilters, load_graph
 
-from .services import entries_by_key, get_repertoire, upsert_entry
+from .models import Repertoire
+from .services import entries_by_key, resolve, upsert_entry
 
 
 def propose(
     filters: GameFilters,
+    target: "Repertoire | str | None" = None,
     min_games: int = 3,
     min_share: float = 0.5,
     max_loss: float = 5.0,
@@ -27,10 +31,11 @@ def propose(
     `min_share` is the share of my games in which I played the move; `max_loss` the drop
     in expected score tolerated (points out of 100).
     """
-    color = filters.color
-    graph = load_graph(filters)
+    rep = resolve(target if target is not None else filters.color)
+    color = rep.color
+    graph = load_graph(replace(filters, color=color))
     evals = load_evals()
-    entries = entries_by_key(get_repertoire(color))
+    entries = entries_by_key(rep)
     additions: list[dict] = []
     skipped: list[dict] = []
     seen: set[str] = set()
@@ -81,17 +86,18 @@ def propose(
         visit(top.key_after, line + [top.san])
 
     visit(START_KEY, [])
-    return {"color": color, "additions": additions, "skipped": skipped}
+    return {"color": color, "repertoire_id": rep.id, "additions": additions, "skipped": skipped}
 
 
-def apply(filters: GameFilters, **params) -> dict:
+def apply(filters: GameFilters, target: "Repertoire | str | None" = None, **params) -> dict:
     """Add the proposed moves to the repertoire."""
-    proposal = propose(filters, **params)
+    rep = resolve(target if target is not None else filters.color)
+    proposal = propose(filters, rep, **params)
     added = 0
     for item in proposal["additions"]:
         board = board_from_key(item["key"])
         _, changed = upsert_entry(
-            filters.color, board, item["line"], item["uci"], source="adopted", overwrite=False
+            rep, board, item["line"], item["uci"], source="adopted", overwrite=False
         )
         added += int(changed)
     return {**proposal, "added": added}

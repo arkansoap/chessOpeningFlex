@@ -11,6 +11,7 @@ const DEFAULTS: Settings = {
   filters: { timeClasses: [], months: 0 },
   rating: 1500,
   leaks: { minLoss: 5, minGames: 2 },
+  activeRepertoires: {},
 };
 
 function load(): Settings {
@@ -21,6 +22,7 @@ function load(): Settings {
       ...stored,
       filters: { ...DEFAULTS.filters, ...stored.filters },
       leaks: { ...DEFAULTS.leaks, ...stored.leaks },
+      activeRepertoires: { ...stored.activeRepertoires },
     };
   } catch {
     return DEFAULTS;
@@ -43,10 +45,15 @@ export default function SettingsProvider({ children }: { children: ReactNode }) 
   const setFilters = useCallback((filters: Filters) => setSettings((s) => ({ ...s, filters })), []);
   const setRating = useCallback((rating: number) => setSettings((s) => ({ ...s, rating })), []);
   const setLeaks = useCallback((leaks: LeakSettings) => setSettings((s) => ({ ...s, leaks })), []);
+  const setActiveRepertoire = useCallback(
+    (color: Color, id: number) =>
+      setSettings((s) => ({ ...s, activeRepertoires: { ...s.activeRepertoires, [color]: id } })),
+    [],
+  );
 
   const value = useMemo(
-    () => ({ ...settings, setColor, setFilters, setRating, setLeaks }),
-    [settings, setColor, setFilters, setRating, setLeaks],
+    () => ({ ...settings, setColor, setFilters, setRating, setLeaks, setActiveRepertoire }),
+    [settings, setColor, setFilters, setRating, setLeaks, setActiveRepertoire],
   );
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

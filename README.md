@@ -14,7 +14,7 @@ sur téléphone, tablette et ordinateur, pour un seul joueur. Mise en ligne :
 | **Accueil** | Renseigner ses noms d'utilisateur, synchroniser ses parties, importer un PGN, lancer l'analyse Stockfish. |
 | **Mes ouvertures** | Parcourir l'arbre de ses parties, position par position : coups joués, fréquence, gains / nulles / défaites, évaluation. Bilan par ouverture. L'étoile ☆ fait d'un coup son coup de répertoire ; mes coups précédents de la ligne y entrent aussi, sans remplacer ceux déjà choisis. |
 | **Mes fuites** | La liste des coups répétés que le moteur juge nettement inférieurs, les plus coûteux d'abord, avec la correction à mettre au répertoire. Une fuite corrigée passe dans l'onglet « Corrigées » ; rejouée en partie après la correction, elle revient en tête comme « rechute ». |
-| **Répertoire** | Les trous (positions fréquentes sans coup choisi), les dernières parties avec l'endroit où elles quittent le répertoire, mes coups en arbre (ou en liste), un brouillon tiré de ses parties, l'import / export PGN. |
+| **Répertoire** | Mes répertoires (créer, renommer, supprimer avec « Gérer »), un à la fois ou tous ensemble : les trous (positions fréquentes sans coup choisi), les dernières parties avec l'endroit où elles quittent le répertoire, mes coups en arbre (ou en liste), d'où une branche se déplace ou se copie vers un autre répertoire, un brouillon tiré de ses parties, l'import / export PGN. |
 | **Entraînement** | Répétition espacée : la position s'affiche, on joue son coup. Les coups ratés en partie reviennent d'eux-mêmes. En option, le nom de l'ouverture atteinte sert d'indice. |
 
 ## Principes
@@ -22,8 +22,12 @@ sur téléphone, tablette et ordinateur, pour un seul joueur. Mise en ligne :
 - **Tout est indexé par position.** Les 40 premiers demi-coups de chaque partie sont enregistrés
   avec la clé de la position de départ de chaque coup. Deux parties qui arrivent à la même position
   par des ordres de coups différents se rejoignent dans l'arbre.
-- **Le répertoire est une table « position → mon coup ».** Les réponses adverses ne sont pas
+- **Un répertoire est une table « position → mon coup ».** Les réponses adverses ne sont pas
   stockées : une réponse est *couverte* quand la position qu'elle amène a un coup choisi.
+- **Plusieurs répertoires par couleur** (« Blancs agressif », « Anti-Sicilienne »…) : un seul coup
+  par position dans un répertoire, des coups différents d'un répertoire à l'autre. Chaque partie
+  est suivie avec tous les répertoires de sa couleur et appartient à ceux qui l'ont suivie le plus
+  loin. Le même coup dans la même position de deux répertoires n'est révisé qu'une fois.
 - **Une fuite** est un coup joué au moins deux fois dans une position, qui perd au moins 5 points
   d'espérance de gain par rapport au meilleur coup du moteur (5 = imprécision, 10 = erreur,
   15 = gaffe — l'échelle de Lichess). Le classement tient compte du nombre de parties.

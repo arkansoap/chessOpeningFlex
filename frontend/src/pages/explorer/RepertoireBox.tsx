@@ -1,18 +1,39 @@
 import { useState } from "react";
 import { errorMessage } from "../../api/client";
 import type { PositionView, RepertoireEntry } from "../../api/types";
-import { useRemoveEntry, useSetComment } from "../../hooks/useRepertoire";
+import RepertoirePicker from "../../components/RepertoirePicker";
+import { useActiveRepertoire, useRemoveEntry, useSetComment } from "../../hooks/useRepertoire";
 import { numberedMove } from "../../lib/chess";
 
-/** My repertoire move in the current position, with its note. */
-export default function RepertoireBox({
-  position,
-  onAdoptLast,
-}: {
+interface BoxProps {
   position: PositionView;
   /** Make the move that led to this position my repertoire move. */
   onAdoptLast: () => void;
-}) {
+}
+
+/**
+ * My repertoire move in the current position, with its note. With several repertoires
+ * for the colour: the one written to, and what the others play here.
+ */
+export default function RepertoireBox(props: BoxProps) {
+  const { position } = props;
+  const { several } = useActiveRepertoire(position.color);
+  const others = position.other_repertoires.filter((o) => o.move_san !== position.repertoire?.move_san);
+  if (!several) return <MyMove {...props} />;
+  return (
+    <div className="rep-group">
+      <RepertoirePicker color={position.color} />
+      <MyMove {...props} />
+      {others.length > 0 && (
+        <p className="muted rep-box__others">
+          {others.map((o) => `Dans « ${o.name} » : ${numberedMove(o.move_san, position.line.length)}`).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MyMove({ position, onAdoptLast }: BoxProps) {
   const entry = position.repertoire;
   const removeEntry = useRemoveEntry();
 

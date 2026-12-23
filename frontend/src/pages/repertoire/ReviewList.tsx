@@ -7,10 +7,11 @@ import { useSettings } from "../../hooks/useSettings";
 import { explorerLink, numberedMove } from "../../lib/chess";
 import { plural } from "../../lib/format";
 
-/** My latest games, each with the point where it left the repertoire. */
-export default function ReviewList() {
+/** My latest games, each with the point where it left the repertoire (only the games
+ * that followed `repertoireId`, when given). */
+export default function ReviewList({ repertoireId }: { repertoireId?: number }) {
   const { color } = useSettings();
-  const review = useReview(color, 40);
+  const review = useReview(color, 40, repertoireId);
 
   if (review.error) return <ErrorNote message={errorMessage(review.error)} />;
   if (!review.data) return <p className="muted">Chargement…</p>;

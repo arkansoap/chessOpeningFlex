@@ -9,7 +9,7 @@ from analysis import leaks
 from analysis.engine import evaluate
 from analysis.models import PositionEval
 from config.api import api
-from config.testing import LoggedInClient
+from config.testing import LoggedInClient, rep_url
 from games.chess_utils import board_from, position_key, win_percent
 from games.tree import GameFilters, load_graph
 from jobs.services import JobState
@@ -112,7 +112,7 @@ def test_leak_is_found_and_ranked(sample_games):
     )
     leaks.run_analysis(JobState(kind="analysis"), min_games=2, engine=engine)
     bc4 = Choice("Bc4", "f1c4", datetime(2026, 12, 1, tzinfo=UTC), 2)
-    found = leaks.find_leaks(WHITE, min_games=2, repertoire={spanish: bc4})
+    found = leaks.find_leaks(WHITE, min_games=2, repertoire={spanish: [bc4]})
     assert len(found) == 1
     leak = found[0]
     assert leak["move"]["san"] == "Bb5" and leak["move"]["games"] == 2
@@ -129,11 +129,14 @@ def test_leak_is_found_and_ranked(sample_games):
 def test_leak_status():
     chosen = datetime(2026, 10, 2, tzinfo=UTC)
     bc4 = Choice("Bc4", "f1c4", chosen, 0)
-    assert leaks.leak_status(None, "f1b5", None) == "open"
+    assert leaks.leak_status([], "f1b5", None) == ("open", None)
     # The leaking move itself in the repertoire fixes nothing.
-    assert leaks.leak_status(Choice("Bb5", "f1b5", chosen, 0), "f1b5", None) == "open"
-    assert leaks.leak_status(bc4, "f1b5", datetime(2026, 10, 1, tzinfo=UTC)) == "fixed"
-    assert leaks.leak_status(bc4, "f1b5", datetime(2026, 10, 3, tzinfo=UTC)) == "relapse"
+    bb5 = Choice("Bb5", "f1b5", chosen, 0)
+    assert leaks.leak_status([bb5], "f1b5", None) == ("open", None)
+    assert leaks.leak_status([bc4], "f1b5", datetime(2026, 10, 1, tzinfo=UTC)) == ("fixed", bc4)
+    assert leaks.leak_status([bc4], "f1b5", datetime(2026, 10, 3, tzinfo=UTC))[0] == "relapse"
+    # One repertoire fixed it, another still plays it: not fixed.
+    assert leaks.leak_status([bc4, bb5], "f1b5", None) == ("open", None)
 
 
 def test_best_move_is_never_a_leak(sample_games):
@@ -161,7 +164,7 @@ def test_leaks_api(sample_games):
     spanish = key_of("e4 e5 Nf3 Nc6")
     PositionEval.objects.create(key=spanish, depth=16, cp=80, best_uci="f1c4", best_san="Bc4")
     PositionEval.objects.create(key=key_of("e4 e5 Nf3 Nc6 Bb5"), depth=16, cp=120)
-    client.put("/repertoire/white/entry", json={"line": "e4 e5 Nf3 Nc6", "move": "Bc4"})
+    client.put(rep_url("white", "/entry"), json={"line": "e4 e5 Nf3 Nc6", "move": "Bc4"})
     data = client.get("/leaks", params={"color": "white"}).json()
     assert data["total"] == 1 and data["leaks"][0]["repertoire_move"] == "Bc4"
     # Chosen today, after every sample game: fixed.
@@ -190,3 +193,27 @@ def test_evaluate_and_run_routes(sample_games, monkeypatch):
     response = client.post("/analysis/run", json={})
     assert response.status_code == 503 and "Stockfish" in response.json()["detail"]
     assert client.get("/analysis/status").json()["engine_available"] is False
+
+
+def test_leaks_across_repertoires(sample_games):
+    from repertoire import services
+
+    spanish = key_of("e4 e5 Nf3 Nc6")
+    PositionEval.objects.create(key=spanish, depth=16, cp=80, best_uci="f1c4", best_san="Bc4")
+    PositionEval.objects.create(key=key_of("e4 e5 Nf3 Nc6 Bb5"), depth=16, cp=120)
+    main = services.get_repertoire("white")
+    london = services.create_repertoire("Londres", "white")
+    client.put(f"/repertoires/{london.id}/entry", json={"line": "", "move": "d4"})
+    # No repertoire reaches the position yet: no target, the screen uses the active one.
+    leak = client.get("/leaks", params={"color": "white"}).json()["leaks"][0]
+    assert leak["status"] == "open" and leak["target_repertoire_id"] is None
+    client.put(rep_url("white", "/entry"), json={"line": "e4 e5", "move": "Nf3"})
+    leak = client.get("/leaks", params={"color": "white"}).json()["leaks"][0]
+    assert leak["target_repertoire_id"] == main.id
+    client.put(rep_url("white", "/entry"), json={"line": "e4 e5 Nf3 Nc6", "move": "Bc4"})
+    leak = client.get("/leaks", params={"color": "white"}).json()["leaks"][0]
+    assert leak["status"] == "fixed" and leak["fixed_in"] == "Blancs"
+    # Another repertoire still playing Bb5 there keeps the leak open.
+    client.put(f"/repertoires/{london.id}/entry", json={"line": "e4 e5 Nf3 Nc6", "move": "Bb5"})
+    leak = client.get("/leaks", params={"color": "white"}).json()["leaks"][0]
+    assert leak["status"] == "open" and leak["still_in"] == ["Londres"]
