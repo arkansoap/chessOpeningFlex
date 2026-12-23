@@ -1,6 +1,7 @@
 """Routes for the repertoire (entries, coverage, recent games, draft, PGN) and for the
 training that makes it stick."""
 
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
@@ -60,11 +61,15 @@ def get_repertoire(request: HttpRequest, color: Color):
 
 @repertoire_router.put("/{color}/entry", summary="Choose the move I play in a position")
 def put_entry(request: HttpRequest, color: Color, payload: EntryIn):
+    """`filled` lists my earlier moves of the line added along (`fill`, on by default),
+    and those left alone because the repertoire holds another move there."""
     board, line = board_from(payload.line, payload.fen)
-    entry, _changed = services.upsert_entry(
-        color, board, line, payload.move, payload.comment, payload.source
-    )
-    return services.entry_dict(entry, with_opening=True)
+    with transaction.atomic():
+        entry, _changed = services.upsert_entry(
+            color, board, line, payload.move, payload.comment, payload.source
+        )
+        filled = services.fill_line(color, line) if payload.fill else {"added": [], "conflicts": []}
+    return {**services.entry_dict(entry, with_opening=True), "filled": filled}
 
 
 @repertoire_router.get("/{color}/review", summary="My recent games against my repertoire")

@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { useSettings } from "../hooks/useSettings";
+import { numberedMove } from "../lib/chess";
 import { TIME_CLASS_LABELS } from "../lib/format";
-import type { JobState } from "../api/types";
+import type { FillReport, JobState } from "../api/types";
 
 /** Wins / draws / losses as a proportional bar, from my point of view. */
 export function ResultBar({ wins, draws, losses }: { wins: number; draws: number; losses: number }) {
@@ -130,6 +131,27 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
 
 export function ErrorNote({ message }: { message: string | null }) {
   return message ? <p className="error" role="alert">{message}</p> : null;
+}
+
+/** What choosing a move also did to my earlier moves of the line. */
+export function FillNote({ report }: { report: FillReport | undefined }) {
+  if (!report || (report.added.length === 0 && report.conflicts.length === 0)) return null;
+  return (
+    <div className="note" role="status">
+      {report.added.length > 0 && (
+        <p>
+          Ajouté{report.added.length > 1 ? "s" : ""} aussi au répertoire :{" "}
+          <strong>{report.added.map((m) => numberedMove(m.san, m.ply)).join(", ")}</strong>.
+        </p>
+      )}
+      {report.conflicts.map((c) => (
+        <p key={c.ply}>
+          En {numberedMove(c.san, c.ply)}, ton répertoire joue {numberedMove(c.repertoire_move, c.ply)} :
+          cette ligne n'est pas atteinte depuis ton répertoire.
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export interface TabItem<T extends string> {

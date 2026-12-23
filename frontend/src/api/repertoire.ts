@@ -11,6 +11,7 @@ import type {
   RepertoireData,
   RepertoireEntry,
   ReviewItem,
+  SetMoveResult,
 } from "./types";
 
 export interface DraftOptions {
@@ -24,9 +25,12 @@ export interface DraftOptions {
 
 export const getRepertoire = (color: Color) => api<RepertoireData>(`/repertoire/${color}`);
 
-/** `move` in SAN or UCI; `source` says where the choice comes from ("manual", "leak"). */
+/**
+ * `move` in SAN or UCI; `source` says where the choice comes from ("manual", "leak").
+ * My earlier moves of the line enter the repertoire too, where it has none.
+ */
 export const setMove = (color: Color, line: string[], move: string, source = "manual") =>
-  api<RepertoireEntry>(`/repertoire/${color}/entry`, {
+  api<SetMoveResult>(`/repertoire/${color}/entry`, {
     method: "PUT",
     json: { line: line.join(" "), move, source },
   });

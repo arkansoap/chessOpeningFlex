@@ -7,6 +7,7 @@ import EngineAnalysis from "../../components/EngineAnalysis/EngineAnalysis";
 import {
   ColorToggle,
   ErrorNote,
+  FillNote,
   FiltersBar,
   PageHeader,
   ResultBar,
@@ -216,6 +217,7 @@ export default function ExplorerPage() {
                 </div>
 
                 <RepertoireBox position={data} onAdoptLast={adoptLast} />
+                <FillNote report={setMove.data?.filled} />
 
                 <Tabs<Panel>
                   items={[

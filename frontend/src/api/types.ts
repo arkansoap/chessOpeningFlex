@@ -183,6 +183,17 @@ export interface LeaksData {
   leaks: Leak[];
 }
 
+/** My earlier moves of a line, put into the repertoire along with a chosen move. */
+export interface FillReport {
+  added: { ply: number; san: string }[];
+  /** Positions left alone: the repertoire holds another move there. */
+  conflicts: { ply: number; san: string; repertoire_move: string }[];
+}
+
+export interface SetMoveResult extends RepertoireEntry {
+  filled: FillReport;
+}
+
 export interface RepertoireData {
   color: Color;
   name: string;

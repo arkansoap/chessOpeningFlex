@@ -1390,3 +1390,9 @@ input[type="checkbox"] {
   color: var(--muted);
   font-size: 0.85rem;
 }
+.note p {
+  margin: 0;
+}
+.note p + p {
+  margin-top: 0.4rem;
+}

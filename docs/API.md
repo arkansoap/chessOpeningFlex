@@ -76,7 +76,7 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 | Route | Rôle |
 |---|---|
 | `GET /repertoire/{color}` | Résumé et liste des coups. |
-| `PUT /repertoire/{color}/entry` | Choisit ou remplace mon coup dans une position : `{"line": "e4 e5", "move": "Nf3"}`. `400` si ce n'est pas à moi de jouer. |
+| `PUT /repertoire/{color}/entry` | Choisit ou remplace mon coup dans une position : `{"line": "e4 e5", "move": "Nf3"}`. `400` si ce n'est pas à moi de jouer. Mes coups précédents de la ligne entrent aussi au répertoire là où il n'y a rien (`"fill": false` pour s'en passer) ; `filled` liste les coups ajoutés (`added`) et ceux laissés car le répertoire joue autre chose (`conflicts`). |
 | `PATCH /repertoire/entry/{id}` | Modifie la note d'un coup. |
 | `DELETE /repertoire/entry/{id}` | Retire un coup. |
 | `GET /repertoire/coverage` | Trous et écarts, agrégés sur mes parties (filtres communs). |

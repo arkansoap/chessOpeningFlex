@@ -5,6 +5,7 @@ import {
   ColorToggle,
   EmptyState,
   ErrorNote,
+  FillNote,
   FiltersBar,
   PageHeader,
   ResultBar,
@@ -105,6 +106,7 @@ export default function LeaksPage() {
       />
 
       <ErrorNote message={errorMessage(setMove.error ?? leaks.error)} />
+      <FillNote report={setMove.data?.filled} />
       {status.data && status.data.pending > 0 && (
         <p className="note">
           {plural(status.data.pending, "position")} de mes parties{" "}

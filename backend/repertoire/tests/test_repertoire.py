@@ -255,3 +255,34 @@ def test_changing_the_move_dates_the_choice():
     assert RepertoireEntry.objects.get().chosen_at == old
     add("white", "", "e4")
     assert RepertoireEntry.objects.get().chosen_at > old
+
+
+@pytest.mark.django_db
+def test_choosing_a_deep_move_fills_my_earlier_moves():
+    add("white", "", "e4")
+    put = client.put("/repertoire/white/entry", json={"line": "e4 e5 Nf3 Nc6", "move": "Bb5"})
+    filled = put.json()["filled"]
+    # 1.e4 was there already; 2.Nf3 is added, never the opponent's moves.
+    assert filled == {"added": [{"ply": 2, "san": "Nf3"}], "conflicts": []}
+    nf3 = RepertoireEntry.objects.get(move_san="Nf3")
+    assert nf3.line_san == "e4 e5" and nf3.source == "fill"
+    assert services.moves_by_key("white") == {
+        key_of(""): "e4",
+        key_of("e4 e5"): "Nf3",
+        key_of("e4 e5 Nf3 Nc6"): "Bb5",
+    }
+
+
+@pytest.mark.django_db
+def test_filling_never_overwrites_and_reports_the_conflict():
+    add("black", "e4", "c5")
+    put = client.put("/repertoire/black/entry", json={"line": "e4 e5 Nf3", "move": "Nc6"})
+    assert put.json()["filled"] == {
+        "added": [],
+        "conflicts": [{"ply": 1, "san": "e5", "repertoire_move": "c5"}],
+    }
+    assert services.moves_by_key("black")[key_of("e4")] == "c5"
+    # Filling can be turned off.
+    RepertoireEntry.objects.all().delete()
+    client.put("/repertoire/black/entry", json={"line": "e4 e5 Nf3", "move": "Nc6", "fill": False})
+    assert RepertoireEntry.objects.count() == 1

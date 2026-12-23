@@ -13,6 +13,8 @@ class EntryIn(Schema):
     move: str
     comment: str | None = None
     source: str = "manual"
+    # Also put my earlier moves of the line into the repertoire, where it has none.
+    fill: bool = True
 
 
 class EntryCommentIn(Schema):

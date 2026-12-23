@@ -126,6 +126,43 @@ def upsert_entry(
     return entry, changed
 
 
+def fill_line(color: str, line: list[str], source: str = "fill") -> dict:
+    """Puts my earlier moves of a line into the repertoire, where it has none yet.
+
+    `line` leads to the position of a move just chosen. A position where the repertoire
+    already holds another move is left alone and reported: from my repertoire, the line
+    is then never reached.
+    """
+    rep = get_repertoire(color)
+    existing = entries_by_key(rep)
+    me = chess.WHITE if color == "white" else chess.BLACK
+    board = chess.Board()
+    added: list[dict] = []
+    conflicts: list[dict] = []
+    for ply, san in enumerate(line):
+        if board.turn == me:
+            key = position_key(board)
+            entry = existing.get(key)
+            move = board.parse_san(san)
+            if entry is None:
+                RepertoireEntry.objects.create(
+                    repertoire=rep,
+                    position_key=key,
+                    fen=board.fen(),
+                    line_san=" ".join(line[:ply]),
+                    move_san=board.san(move),
+                    move_uci=move.uci(),
+                    source=source,
+                )
+                added.append({"ply": ply, "san": board.san(move)})
+            elif entry.move_uci != move.uci():
+                conflicts.append(
+                    {"ply": ply, "san": board.san(move), "repertoire_move": entry.move_san}
+                )
+        board.push_san(san)
+    return {"added": added, "conflicts": conflicts}
+
+
 def delete_entry(entry_id: int) -> bool:
     deleted, _ = RepertoireEntry.objects.filter(pk=entry_id).delete()
     return deleted > 0
