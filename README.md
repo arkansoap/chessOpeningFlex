@@ -10,8 +10,8 @@ sur téléphone, tablette et ordinateur, pour un seul joueur. Mise en ligne :
 ## Les écrans
 
 Hors de l'accueil, tout ce qui touche aux ouvertures est regroupé dans le menu **Opening**, sous
-les adresses `/opening/…` (les anciennes adresses y renvoient). Les autres parties de l'app
-viendront s'y ajouter à côté.
+les adresses `/opening/…` (les anciennes adresses y renvoient), et la tactique dans le menu
+**Tactique**, sous `/tactique/…`.
 
 | Écran | Ce qu'on y fait |
 |---|---|
@@ -20,6 +20,7 @@ viendront s'y ajouter à côté.
 | **Mes fuites** | La liste des coups répétés que le moteur juge nettement inférieurs, les plus coûteux d'abord, avec la correction à mettre au répertoire. Une fuite corrigée passe dans l'onglet « Corrigées » ; rejouée en partie après la correction, elle revient en tête comme « rechute ». |
 | **Répertoire** | Mes répertoires (créer, renommer, supprimer avec « Gérer »), un à la fois ou tous ensemble : les trous (positions fréquentes sans coup choisi), les dernières parties avec l'endroit où elles quittent le répertoire, mes coups en arbre (ou en liste), d'où une branche se déplace ou se copie vers un autre répertoire, un brouillon tiré de ses parties, l'import / export PGN. |
 | **Entraînement** | Répétition espacée : la position s'affiche, on joue son coup. Les coups ratés en partie reviennent d'eux-mêmes. En option, le nom de l'ouverture atteinte sert d'indice. |
+| **Occasions manquées** (Tactique) | Stockfish passe en revue chaque coup de mes parties, hors bullet, et liste les moments où un coup gagnant (au moins deux pions, ou un mat) m'a échappé alors que le coup adverse venait de me le donner. Triées par ce que le coup joué a coûté, ou par date ; filtres couleur et cadence. L'analyse de toutes les parties se lance à la main (plusieurs heures, elle reprend où elle s'est arrêtée) ; les nouvelles parties sont ensuite analysées après chaque synchronisation. |
 
 ## Principes
 
@@ -101,6 +102,10 @@ Tout écran ajouté ou modifié se vérifie à 390, 820 et 1280 px de large.
   de Stockfish dans `backend/.tools/` (fait par `scripts/dev.sh` et par l'image Docker). À défaut,
   le binaire `stockfish` du `PATH` est utilisé, ou celui désigné par `STOCKFISH_PATH`. Sans moteur,
   l'app fonctionne mais « Mes fuites » reste vide.
+- **Recherche des tactiques manquées (serveur).** Chaque position de mes parties hors bullet, à
+  profondeur 12, par un moteur à part sur un seul cœur. Les évaluations sont gardées partie par
+  partie : après un changement de seuils (`backend/tactics/detect.py`),
+  `python manage.py rebuild_missed` refait la liste sans relancer le moteur.
 - **Analyse en direct (navigateur).** Onglet « Moteur » de Mes ouvertures. La version
   multi-thread demande une page isolée (en-têtes `Cross-Origin-Opener-Policy` et
   `Cross-Origin-Embedder-Policy`, posés par Vite en développement et par nginx en production) ;
@@ -131,6 +136,10 @@ Elles se placent dans `.env` à la racine (modèle : `.env.example`), lu par Dja
 | `ANALYSIS_DEPTH` | `16` | Profondeur de l'analyse en lot. |
 | `ANALYSIS_THREADS` | `4` (`1` en production) | Threads du moteur. |
 | `ANALYSIS_HASH_MB` | `128` | Mémoire de la table de hachage du moteur. |
+| `TACTICS_DEPTH` | `12` | Profondeur de la recherche des tactiques manquées. |
+| `TACTICS_THREADS` | `1` | Threads du moteur de cette recherche. |
+| `TACTICS_HASH_MB` | `64` | Sa table de hachage. |
+| `TACTICS_AUTO_SCAN_MAX` | `50` | Après une synchronisation, les parties en attente sont analysées d'elles-mêmes s'il n'y en a pas plus que ça (`0` : jamais). |
 | `MAX_INDEXED_PLIES` | `40` | Demi-coups indexés par partie dans l'arbre. |
 | `MAX_ANALYSED_PLIES` | `30` | Profondeur maximale des positions analysées. |
 | `LICHESS_TOKEN` | aucun | Jeton pour les statistiques Lichess (et un import Lichess plus rapide). |

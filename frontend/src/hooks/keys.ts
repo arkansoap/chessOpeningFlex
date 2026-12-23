@@ -13,7 +13,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { Mode, Scope } from "../api/training";
-import type { Color, Filters } from "../api/types";
+import type { Color, Filters, MissedFilters } from "../api/types";
 
 export const authKeys = {
   /** Who is signed in: read by the whole app (components/RequireAuth.tsx). */
@@ -57,6 +57,14 @@ export const repertoireKeys = {
     ["repertoire", "coverage", color, filters, id ?? 0] as const,
   tree: (id: number, filters: Filters) => ["repertoire", "tree", id, filters] as const,
   review: (color: Color, limit: number, id?: number) => ["repertoire", "review", color, limit, id ?? 0] as const,
+};
+
+export const tacticsKeys = {
+  all: ["tactics"] as const,
+  /** How much of my games is scanned, with the state of the scan. */
+  status: ["tactics", "status"] as const,
+  missedAll: ["tactics", "missed"] as const,
+  missed: (filters: MissedFilters, limit: number) => ["tactics", "missed", filters, limit] as const,
 };
 
 export const trainingKeys = {

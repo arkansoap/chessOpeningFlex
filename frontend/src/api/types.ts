@@ -413,3 +413,63 @@ export interface Filters {
   /** Only games of the last N months; 0 = all. */
   months: number;
 }
+
+/** The scan of my games for missed tactics (GET /tactics/status). */
+export interface TacticsStatus {
+  engine_available: boolean;
+  depth: number;
+  /** My games that are scanned: all but bullet. */
+  eligible: number;
+  scanned: number;
+  pending: number;
+  missed: number;
+  job: JobState;
+}
+
+/** An evaluation from my side. */
+export interface MyEval {
+  cp: number | null;
+  mate: number | null;
+}
+
+/** A moment of a game where a winning move was on the board and I played another. */
+export interface MissedTactic {
+  id: number;
+  /** Index of my move in the game. */
+  ply: number;
+  move_number: number;
+  fen: string;
+  my_color: Color;
+  played_san: string;
+  played_uci: string;
+  best_san: string;
+  best_uci: string;
+  pv_san: string;
+  best: MyEval;
+  played: MyEval;
+  /** Expected points (0-100) my move gave away. */
+  cost: number;
+  game: {
+    id: number;
+    platform: string;
+    url: string;
+    opponent: string;
+    opponent_elo: number | null;
+    time_class: string;
+    played_at: string | null;
+    my_result: string;
+  };
+}
+
+export interface MissedPage {
+  total: number;
+  items: MissedTactic[];
+}
+
+export type MissedSort = "cost" | "recent";
+
+export interface MissedFilters {
+  color: Color | "";
+  timeClass: string;
+  sort: MissedSort;
+}

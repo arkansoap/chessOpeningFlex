@@ -24,6 +24,7 @@ from games.api import router as games_router
 from games.chess_utils import InvalidLine
 from repertoire.api import repertoire_router, repertoires_router, training_router
 from repertoire.services import RepertoireError, RepertoireNotFound
+from tactics.api import router as tactics_router
 
 api = NinjaAPI(
     title="Chess & Flex API",
@@ -40,6 +41,7 @@ api.add_router("", analysis_router, tags=["analysis"])
 api.add_router("/repertoires", repertoires_router, tags=["repertoire"])
 api.add_router("/repertoire", repertoire_router, tags=["repertoire"])
 api.add_router("/training", training_router, tags=["training"])
+api.add_router("/tactics", tactics_router, tags=["tactics"])
 
 
 @api.exception_handler(AuthenticationError)

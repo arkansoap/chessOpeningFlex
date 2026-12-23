@@ -219,7 +219,9 @@ def test_run_sync_sends_missed_moves_back_to_training(monkeypatch):
     state = JobState(kind="sync")
     # No Lichess account: that platform is skipped without a word.
     sync.run_sync(state, ["chesscom", "lichess"], None)
-    assert state.result == {"chesscom": 1, "imported": 1, "deviations": 1}
+    # The tactics scan is off in the tests.
+    expected = {"chesscom": 1, "imported": 1, "deviations": 1, "tactics_scan": False}
+    assert state.result == expected
     assert state.message == "1 nouvelle(s) partie(s)"
     entry.refresh_from_db()
     assert entry.srs_level == 0 and entry.lapses == 1

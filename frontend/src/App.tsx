@@ -7,6 +7,7 @@ import LeaksPage from "./pages/LeaksPage";
 import TrainingPage from "./pages/TrainingPage";
 import ExplorerPage from "./pages/explorer/ExplorerPage";
 import RepertoirePage from "./pages/repertoire/RepertoirePage";
+import MissedPage from "./pages/tactics/MissedPage";
 
 interface NavPage {
   to: string;
@@ -35,6 +36,15 @@ const SECTIONS: Section[] = [
       { to: "/opening/fuites", label: "Mes fuites", short: "Fuites", icon: "M12 3.5 21 19.5H3zM12 10v4.5m0 2.5v.5" },
       { to: "/opening/repertoire", label: "Répertoire", icon: "M5 4.5h11a3 3 0 0 1 3 3v12H8a3 3 0 0 1-3-3zm0 12a3 3 0 0 1 3-3h11" },
       { to: TRAINING, label: "Entraînement", short: "Réviser", icon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zm0-4a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2z" },
+    ],
+  },
+  {
+    to: "/tactique",
+    label: "Tactique",
+    // A flash.
+    icon: "M13 2.5 4.5 13.5h6.5l-1 8 8.5-11h-6.5z",
+    pages: [
+      { to: "/tactique/occasions", label: "Occasions manquées", short: "Occasions", icon: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 3.5v4m0 9v4M3.5 12h4m9 0h4" },
     ],
   },
 ];
@@ -104,7 +114,8 @@ export default function App() {
         ))}
       </nav>
       <main className="main">
-        {current && (
+        {/* A part with a single page needs no tabs. */}
+        {current && current.pages.length > 1 && (
           <nav className="subnav" aria-label={current.label}>
             {current.pages.map((page) => (
               <NavLink
@@ -126,6 +137,8 @@ export default function App() {
           <Route path="/opening/fuites" element={<LeaksPage />} />
           <Route path="/opening/repertoire" element={<RepertoirePage />} />
           <Route path={TRAINING} element={<TrainingPage />} />
+          <Route path="/tactique" element={<Navigate to="/tactique/occasions" replace />} />
+          <Route path="/tactique/occasions" element={<MissedPage />} />
           {Object.entries(MOVED).map(([from, to]) => (
             <Route key={from} path={from} element={<Moved to={to} />} />
           ))}

@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "analysis",
     "repertoire",
     "explorer",
+    "tactics",
 ]
 
 MIDDLEWARE = [
@@ -147,6 +148,14 @@ STOCKFISH_PATH = os.environ.get("STOCKFISH_PATH", "")
 ANALYSIS_DEPTH = env_int("ANALYSIS_DEPTH", 16)
 ANALYSIS_THREADS = env_int("ANALYSIS_THREADS", 4)
 ANALYSIS_HASH_MB = env_int("ANALYSIS_HASH_MB", 128)
+# Scan of whole games for missed tactics: shallower, on one core so that the app stays
+# responsive during a run of several hours.
+TACTICS_DEPTH = env_int("TACTICS_DEPTH", 12)
+TACTICS_THREADS = env_int("TACTICS_THREADS", 1)
+TACTICS_HASH_MB = env_int("TACTICS_HASH_MB", 64)
+# After a sync, the new games are scanned on their own when there are no more than this
+# many games waiting (0 turns it off).
+TACTICS_AUTO_SCAN_MAX = env_int("TACTICS_AUTO_SCAN_MAX", 50)
 
 # How many plies of each game are indexed in the opening tree (40 = 20 moves).
 MAX_INDEXED_PLIES = env_int("MAX_INDEXED_PLIES", 40)

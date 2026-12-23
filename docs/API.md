@@ -91,6 +91,14 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 | `GET /repertoire/coverage` | Trous et écarts, agrégés sur mes parties (filtres communs). Chaque partie est suivie avec tous les répertoires de sa couleur et appartient à ceux qui l'ont suivie le plus loin (`repertoire_ids`) ; `?repertoire=` ne garde que les parties d'un répertoire. |
 | `GET /repertoire/{color}/review` | Mes dernières parties, chacune avec l'endroit où elle quitte mes répertoires. `?repertoire=` comme ci-dessus. |
 
+## Tactique
+
+| Route | Rôle |
+|---|---|
+| `GET /tactics/status` | Moteur disponible ou non, parties concernées (toutes sauf le bullet), analysées, en attente, nombre de tactiques manquées, état de la tâche. |
+| `POST /tactics/scan` · `POST /tactics/scan/stop` | Analyse de mes parties, de la plus récente à la plus ancienne ; une partie analysée l'est pour de bon, la tâche reprend où elle s'est arrêtée. `503` sans moteur. |
+| `GET /tactics/missed` | Les tactiques que j'ai manquées : `color`, `time_class` (`blitz`, `rapid`, `classical`, `daily`), `sort` (`cost` : ce que mon coup a coûté en points d'espérance de gain, d'abord ; `recent` : les parties récentes d'abord), `limit` (défaut 30), `offset`. Renvoie `total` et `items` ; évaluations du point de vue de ma couleur. |
+
 ## Entraînement
 
 | Route | Rôle |

@@ -126,11 +126,23 @@ def run_sync(state: jobs.JobState, platforms: list[str], months: int | None) -> 
             errors.append(f"{PLATFORM_LABELS[platform]} : {exc}")
     state.result["imported"] = len(new_ids)
     state.result["deviations"] = flag_deviations(new_ids) if new_ids else 0
+    if new_ids:
+        _scan_for_tactics(state)
     if errors:
         state.result["errors"] = errors
         if not new_ids:
             raise RuntimeError(" ; ".join(errors))
     state.message = f"{len(new_ids)} nouvelle(s) partie(s)"
+
+
+def _scan_for_tactics(state: jobs.JobState) -> None:
+    """The new games are scanned for missed tactics in the background."""
+    from tactics.scan import scan_new_games
+
+    try:
+        state.result["tactics_scan"] = scan_new_games()
+    except Exception as exc:  # noqa: BLE001 - the sync itself went fine
+        logger.warning("Tactics scan not started: %s", exc)
 
 
 def start_sync(platforms: list[str] | None = None, months: int | None = None) -> tuple[dict, bool]:

@@ -127,7 +127,9 @@ docker compose -f docker-compose.prod.yml exec backend python manage.py shell
 ```
 
 L'analyse en lot utilise un seul thread du moteur (`ANALYSIS_THREADS` dans `.env` pour en donner
-plus).
+plus), comme la recherche des tactiques manquées (`TACTICS_THREADS`). Celle-ci se lance à la main
+depuis la page Tactique la première fois : plusieurs heures pour des milliers de parties, de
+préférence le soir ; un déploiement l'interrompt, il suffit de la relancer pour qu'elle reprenne.
 
 ## Sécurité
 

@@ -40,9 +40,12 @@ def stockfish_path() -> str | None:
 
 
 class EngineService:
-    def __init__(self) -> None:
+    def __init__(self, threads: int | None = None, hash_mb: int | None = None) -> None:
+        """`threads`, `hash_mb`: the settings of the batch analysis when not given."""
         self._engine: chess.engine.SimpleEngine | None = None
         self._lock = threading.Lock()
+        self._threads = threads
+        self._hash_mb = hash_mb
 
     @property
     def available(self) -> bool:
@@ -57,8 +60,11 @@ class EngineService:
                 engine = chess.engine.SimpleEngine.popen_uci(path)
                 # Never more threads than cores: on a small server that would only slow
                 # the search down.
-                threads = max(1, min(settings.ANALYSIS_THREADS, os.cpu_count() or 1))
-                engine.configure({"Threads": threads, "Hash": settings.ANALYSIS_HASH_MB})
+                wanted = self._threads or settings.ANALYSIS_THREADS
+                threads = max(1, min(wanted, os.cpu_count() or 1))
+                engine.configure(
+                    {"Threads": threads, "Hash": self._hash_mb or settings.ANALYSIS_HASH_MB}
+                )
             except Exception as exc:  # noqa: BLE001 - binary missing, wrong arch...
                 raise EngineUnavailable(f"Stockfish ne démarre pas : {exc}") from exc
             self._engine = engine
@@ -68,7 +74,7 @@ class EngineService:
     def analyse(self, board: chess.Board, depth: int | None = None) -> dict:
         """Evaluate a position from the side to move.
 
-        Returns {"cp", "mate", "best_uci", "best_san", "pv_san", "depth"}.
+        Returns {"cp", "mate", "best_uci", "best_san", "pv_san", "pv_uci", "depth"}.
         """
         depth = depth or settings.ANALYSIS_DEPTH
         if board.is_game_over():
@@ -79,6 +85,7 @@ class EngineService:
                 "best_uci": None,
                 "best_san": None,
                 "pv_san": "",
+                "pv_uci": "",
                 "depth": depth,
             }
         with self._lock:
@@ -98,6 +105,7 @@ class EngineService:
             "best_uci": best.uci() if best else None,
             "best_san": board.san(best) if best else None,
             "pv_san": board.variation_san(pv[:8]) if pv else "",
+            "pv_uci": " ".join(move.uci() for move in pv[:8]),
             "depth": info.get("depth", depth),
         }
 
