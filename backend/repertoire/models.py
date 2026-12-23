@@ -6,6 +6,7 @@ has an entry.
 """
 
 from django.db import models
+from django.utils import timezone
 
 
 class Repertoire(models.Model):
@@ -34,6 +35,8 @@ class RepertoireEntry(models.Model):
     comment = models.TextField(blank=True, default="")
     source = models.CharField(max_length=20, default="manual")
     created_at = models.DateTimeField(auto_now_add=True)
+    # When the current move was chosen: a leak played again after it is a relapse.
+    chosen_at = models.DateTimeField(default=timezone.now)
 
     # Spaced repetition. Level 0 = never learned (or just failed).
     srs_level = models.IntegerField(default=0)

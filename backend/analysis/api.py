@@ -8,7 +8,7 @@ from ninja.errors import HttpError
 from games.chess_utils import board_from
 from games.schemas import FiltersQuery
 from jobs import services as jobs
-from repertoire.services import moves_by_key
+from repertoire.services import choices_by_key
 
 from . import leaks
 from .engine import best_line, engine_service, evaluate, white_pov
@@ -58,8 +58,13 @@ def get_leaks(
     q: Query[FiltersQuery],
     min_games: int = Query(2, ge=1, le=50),
     min_loss: float = Query(leaks.INACCURACY, ge=0, le=100),
-    limit: int = Query(100, ge=1, le=500),
+    limit: int = Query(300, ge=1, le=1000),
 ):
+    """Every leak with its status: "open", "fixed" (another move is in the repertoire)
+    or "relapse" (fixed, then played again in a later game)."""
     filters = q.filters()
-    found = leaks.find_leaks(filters, min_games, min_loss, moves_by_key(filters.color))
-    return {"total": len(found), "leaks": found[:limit]}
+    found = leaks.find_leaks(filters, min_games, min_loss, choices_by_key(filters.color))
+    counts = {status: 0 for status in leaks.STATUS_ORDER}
+    for leak in found:
+        counts[leak["status"]] += 1
+    return {"total": len(found), "counts": counts, "leaks": found[:limit]}

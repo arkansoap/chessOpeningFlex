@@ -2,7 +2,7 @@
 
 import { api } from "./client";
 import { gameParams } from "./games";
-import type { AnalysisStatus, Color, Filters, JobState, Leak } from "./types";
+import type { AnalysisStatus, Color, Filters, JobState, LeaksData } from "./types";
 
 export const getStatus = () => api<AnalysisStatus>("/analysis/status");
 
@@ -11,6 +11,6 @@ export const run = () => api<JobState>("/analysis/run", { method: "POST", json: 
 export const stop = () => api<JobState>("/analysis/stop", { method: "POST" });
 
 export const getLeaks = (color: Color, filters: Filters, minLoss: number, minGames: number) =>
-  api<{ total: number; leaks: Leak[] }>("/leaks", {
+  api<LeaksData>("/leaks", {
     params: { ...gameParams(color, filters), min_loss: minLoss, min_games: minGames },
   });

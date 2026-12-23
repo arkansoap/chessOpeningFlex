@@ -1,5 +1,7 @@
 """Repertoire entries, coverage of my games, draft from games, PGN exchange."""
 
+from datetime import timedelta
+
 import pytest
 
 from analysis.models import PositionEval
@@ -240,3 +242,16 @@ def test_import_pgn_route():
     )
     assert again.json() == {"added": 0, "updated": 1, "kept": 0}
     assert client.post("/repertoire/black/import-pgn", data=b"").status_code == 400
+
+
+@pytest.mark.django_db
+def test_changing_the_move_dates_the_choice():
+    add("white", "", "d4")
+    entry = RepertoireEntry.objects.get()
+    RepertoireEntry.objects.update(chosen_at=entry.created_at - timedelta(days=30))
+    old = RepertoireEntry.objects.get().chosen_at
+    # A note alone keeps the date; another move renews it.
+    add("white", "", "d4", comment="Le plan")
+    assert RepertoireEntry.objects.get().chosen_at == old
+    add("white", "", "e4")
+    assert RepertoireEntry.objects.get().chosen_at > old

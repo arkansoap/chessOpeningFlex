@@ -1,5 +1,8 @@
 """The repertoire: for each position where I am to move, the move I play."""
 
+from dataclasses import dataclass
+from datetime import datetime
+
 import chess
 from django.utils import timezone
 
@@ -32,6 +35,25 @@ def moves_by_key(color: str) -> dict[str, str]:
     """position key -> SAN of my repertoire move, for one colour."""
     rep = get_repertoire(color)
     return {key: entry.move_san for key, entry in entries_by_key(rep).items()}
+
+
+@dataclass(frozen=True)
+class Choice:
+    """My repertoire move in one position, and since when it is my move."""
+
+    san: str
+    uci: str
+    chosen_at: datetime
+    srs_level: int
+
+
+def choices_by_key(color: str) -> dict[str, Choice]:
+    """position key -> my repertoire move with its date, for one colour."""
+    rep = get_repertoire(color)
+    return {
+        key: Choice(e.move_san, e.move_uci, e.chosen_at, e.srs_level)
+        for key, e in entries_by_key(rep).items()
+    }
 
 
 def parse_move(board: chess.Board, move: str) -> chess.Move:
@@ -91,6 +113,7 @@ def upsert_entry(
         if not overwrite:
             return entry, False
         entry.move_san, entry.move_uci = san, uci
+        entry.chosen_at = timezone.now()
         entry.source = source[:20]
         entry.srs_level, entry.due_at, entry.last_reviewed_at = 0, None, None
         changed = True

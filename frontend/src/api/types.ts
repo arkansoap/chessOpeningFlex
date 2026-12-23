@@ -150,6 +150,12 @@ export interface AnalysisStatus {
   job: JobState;
 }
 
+/**
+ * "open": nothing better in the repertoire yet; "fixed": another move is in the
+ * repertoire; "relapse": fixed, then played again in a later game.
+ */
+export type LeakStatus = "open" | "fixed" | "relapse";
+
 export interface Leak {
   key: string;
   line: string[];
@@ -160,10 +166,21 @@ export interface Leak {
   pv_san: string | null;
   severity: Severity;
   weight: number;
+  status: LeakStatus;
   repertoire_move: string | null;
+  /** Training level of the repertoire move, see LEVEL_LABELS. */
+  repertoire_level: number | null;
+  /** When the repertoire move was chosen, once the leak is fixed. */
+  fixed_at: string | null;
   opening: string | null;
   loss: number;
   loss_cp: number | null;
+}
+
+export interface LeaksData {
+  total: number;
+  counts: Record<LeakStatus, number>;
+  leaks: Leak[];
 }
 
 export interface RepertoireData {

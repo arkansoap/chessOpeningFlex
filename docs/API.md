@@ -69,7 +69,7 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 | `GET /analysis/status` | Moteur disponible ou non, positions à analyser, état de la tâche. |
 | `POST /analysis/run` · `POST /analysis/stop` | Analyse en lot des positions atteintes au moins `min_games` fois. `503` sans moteur. |
 | `POST /analysis/evaluate` | Évaluation d'une position (mise en cache), du point de vue des blancs. |
-| `GET /leaks` | Mes fuites : `min_games` (défaut 2), `min_loss` en points d'espérance de gain (défaut 5), `limit`. |
+| `GET /leaks` | Mes fuites : `min_games` (défaut 2), `min_loss` en points d'espérance de gain (défaut 5), `limit` (défaut 300). Chaque fuite a un `status` : `open`, `fixed` (un autre coup est au répertoire, depuis `fixed_at`) ou `relapse` (corrigée puis rejouée dans une partie plus récente) ; `counts` donne le nombre par état. |
 
 ## Répertoire
 

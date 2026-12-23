@@ -1,5 +1,7 @@
 """Batch analysis and leak detection, with a scripted engine."""
 
+from datetime import UTC, datetime
+
 import chess
 import pytest
 
@@ -11,6 +13,8 @@ from config.testing import LoggedInClient
 from games.chess_utils import board_from, position_key, win_percent
 from games.tree import GameFilters, load_graph
 from jobs.services import JobState
+from repertoire.models import RepertoireEntry
+from repertoire.services import Choice
 
 client = LoggedInClient(api)
 WHITE = GameFilters(color="white")
@@ -107,17 +111,29 @@ def test_leak_is_found_and_ranked(sample_games):
         }
     )
     leaks.run_analysis(JobState(kind="analysis"), min_games=2, engine=engine)
-    found = leaks.find_leaks(WHITE, min_games=2, repertoire_moves={spanish: "Bc4"})
+    bc4 = Choice("Bc4", "f1c4", datetime(2026, 12, 1, tzinfo=UTC), 2)
+    found = leaks.find_leaks(WHITE, min_games=2, repertoire={spanish: bc4})
     assert len(found) == 1
     leak = found[0]
     assert leak["move"]["san"] == "Bb5" and leak["move"]["games"] == 2
     assert leak["best_san"] == "Bc4" and leak["loss_cp"] == 200
     assert leak["severity"] == "gaffe" and leak["repertoire_move"] == "Bc4"
+    assert leak["status"] == "fixed" and leak["repertoire_level"] == 2
     assert leak["line"][-1] in ("Nc6", "e5")
     assert leak["opening"] and leak["pv_san"] is None
     # Nothing to report for moves played once or at a high threshold.
     assert leaks.find_leaks(WHITE, min_games=3) == []
     assert leaks.find_leaks(WHITE, min_loss=40) == []
+
+
+def test_leak_status():
+    chosen = datetime(2026, 10, 2, tzinfo=UTC)
+    bc4 = Choice("Bc4", "f1c4", chosen, 0)
+    assert leaks.leak_status(None, "f1b5", None) == "open"
+    # The leaking move itself in the repertoire fixes nothing.
+    assert leaks.leak_status(Choice("Bb5", "f1b5", chosen, 0), "f1b5", None) == "open"
+    assert leaks.leak_status(bc4, "f1b5", datetime(2026, 10, 1, tzinfo=UTC)) == "fixed"
+    assert leaks.leak_status(bc4, "f1b5", datetime(2026, 10, 3, tzinfo=UTC)) == "relapse"
 
 
 def test_best_move_is_never_a_leak(sample_games):
@@ -139,7 +155,8 @@ def test_leaks_api(sample_games):
     status = client.get("/analysis/status").json()
     assert status["total"] > 0 and status["pending"] == status["total"]
     assert status["job"]["status"] == "idle" and status["depth"] == 16
-    assert client.get("/leaks", params={"color": "white"}).json() == {"total": 0, "leaks": []}
+    empty = client.get("/leaks", params={"color": "white"}).json()
+    assert empty["total"] == 0 and empty["leaks"] == []
 
     spanish = key_of("e4 e5 Nf3 Nc6")
     PositionEval.objects.create(key=spanish, depth=16, cp=80, best_uci="f1c4", best_san="Bc4")
@@ -147,6 +164,13 @@ def test_leaks_api(sample_games):
     client.put("/repertoire/white/entry", json={"line": "e4 e5 Nf3 Nc6", "move": "Bc4"})
     data = client.get("/leaks", params={"color": "white"}).json()
     assert data["total"] == 1 and data["leaks"][0]["repertoire_move"] == "Bc4"
+    # Chosen today, after every sample game: fixed.
+    assert data["leaks"][0]["status"] == "fixed" and data["leaks"][0]["fixed_at"]
+    assert data["counts"] == {"relapse": 0, "open": 0, "fixed": 1}
+    # Chosen before the last game with Bb5 (3 October): a relapse.
+    RepertoireEntry.objects.update(chosen_at=datetime(2026, 10, 2, tzinfo=UTC))
+    data = client.get("/leaks", params={"color": "white"}).json()
+    assert data["leaks"][0]["status"] == "relapse" and data["counts"]["relapse"] == 1
     assert client.get("/leaks", params={"color": "white", "min_games": 3}).json()["total"] == 0
     assert client.get("/leaks", params={"color": "white", "min_loss": 500}).status_code == 400
 

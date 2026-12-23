@@ -5,6 +5,7 @@ rates clearly below its best move. Leaks are ranked by how much they cost overal
 number of games times the drop in expected score.
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -13,6 +14,7 @@ from games import openings
 from games.chess_utils import board_from_key, win_percent
 from games.tree import GameFilters, Graph, load_graph
 from jobs import services as jobs
+from repertoire.services import Choice
 
 from .engine import EngineService, engine_service, evaluate
 from .models import PositionEval
@@ -133,16 +135,34 @@ def move_loss(before: PositionEval | None, after: PositionEval | None) -> dict |
     }
 
 
+def leak_status(choice: Choice | None, move_uci: str, last_played) -> str:
+    """Where I stand on a leak.
+
+    - "open": no repertoire move here, or the leaking move itself is in the repertoire;
+    - "fixed": the repertoire holds another move;
+    - "relapse": fixed, but a game played since still has the leaking move.
+    """
+    if choice is None or choice.uci == move_uci:
+        return "open"
+    if last_played is not None and last_played > choice.chosen_at:
+        return "relapse"
+    return "fixed"
+
+
+# Relapses first, then the open leaks, then the fixed ones; the most costly first in each.
+STATUS_ORDER = {"relapse": 0, "open": 1, "fixed": 2}
+
+
 def find_leaks(
     filters: GameFilters,
     min_games: int = 2,
     min_loss: float = INACCURACY,
-    repertoire_moves: dict[str, str] | None = None,
+    repertoire: Mapping[str, Choice] | None = None,
 ) -> list[dict]:
     """My repeated moves that lose at least `min_loss` points of expected score."""
     graph = load_graph(filters)
     evals = load_evals()
-    repertoire_moves = repertoire_moves or {}
+    repertoire = repertoire or {}
     leaks: list[dict] = []
     for key, path in graph.paths().items():
         if not graph.is_my_turn(key):
@@ -152,6 +172,7 @@ def find_leaks(
             continue
         moves = graph.moves(key)
         total = sum(e.games for e in moves)
+        choice = repertoire.get(key)
         for edge in moves:
             if edge.games < min_games or edge.uci == before.best_uci:
                 continue
@@ -159,6 +180,7 @@ def find_leaks(
             if cost is None or cost["loss"] < min_loss:
                 continue
             opening = openings.classify_line(path)
+            status = leak_status(choice, edge.uci, edge.last_played)
             leaks.append(
                 {
                     "key": key,
@@ -170,10 +192,15 @@ def find_leaks(
                     "pv_san": before.pv_san or None,
                     "severity": severity(cost["loss"]),
                     "weight": round(edge.games * cost["loss"], 1),
-                    "repertoire_move": repertoire_moves.get(key),
+                    "status": status,
+                    "repertoire_move": choice.san if choice else None,
+                    "repertoire_level": choice.srs_level if choice else None,
+                    "fixed_at": (
+                        choice.chosen_at.isoformat() if choice and status != "open" else None
+                    ),
                     "opening": opening.name if opening else None,
                     **cost,
                 }
             )
-    leaks.sort(key=lambda leak: -leak["weight"])
+    leaks.sort(key=lambda leak: (STATUS_ORDER[leak["status"]], -leak["weight"]))
     return leaks
