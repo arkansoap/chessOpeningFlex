@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys or updates ChessOpeningFlex on the server.
+# Deploys or updates Chess & Flex on the server.
 #
 # Run from the root of the repository cloned on the server:
 #   scripts/deploy.sh            # git pull + build + migrations + restart

@@ -26,7 +26,7 @@ from repertoire.api import repertoire_router, repertoires_router, training_route
 from repertoire.services import RepertoireError, RepertoireNotFound
 
 api = NinjaAPI(
-    title="ChessOpeningFlex API",
+    title="Chess & Flex API",
     version="1",
     description="Build an opening repertoire from your own games, and train it.",
     auth=SessionAuth(),

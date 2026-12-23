@@ -23,7 +23,7 @@ export default function LoginPage() {
   return (
     <main className="login">
       <form className="card login__panel" onSubmit={submit}>
-        <h1>ChessOpeningFlex</h1>
+        <h1>Chess &amp; Flex</h1>
         <label className="login__field">
           Identifiant
           <input name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required autoFocus />

@@ -1,4 +1,4 @@
-# API — ChessOpeningFlex
+# API — Chess & Flex
 
 Base : `/api`. Réponses en JSON. Le détail des paramètres est dans la documentation interactive
 générée par django-ninja, `/api/docs`, réservée au compte administrateur.

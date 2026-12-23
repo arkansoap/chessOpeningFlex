@@ -1,5 +1,5 @@
 """
-Django settings of ChessOpeningFlex.
+Django settings of Chess & Flex.
 
 Everything that differs between a laptop and the server comes from environment
 variables (the `.env` file at the repository root, read by python-dotenv). See
@@ -162,5 +162,5 @@ LICHESS_TOKEN = os.environ.get("LICHESS_TOKEN", "")
 # Identifies this app to chess.com and Lichess, which both reject anonymous clients.
 HTTP_USER_AGENT = os.environ.get(
     "HTTP_USER_AGENT",
-    "ChessOpeningFlex/0.3 (https://github.com/arkansoap/chessOpeningFlex)",
+    "ChessAndFlex/0.4 (https://github.com/arkansoap/chessOpeningFlex)",
 )

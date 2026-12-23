@@ -29,7 +29,7 @@ export default function App() {
   return (
     <div className="app">
       <nav className="nav" aria-label="Navigation principale">
-        <div className="nav__brand">ChessOpeningFlex</div>
+        <div className="nav__brand">Chess &amp; Flex</div>
         {NAV.map((item) => (
           <NavLink
             key={item.to}

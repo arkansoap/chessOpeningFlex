@@ -1,4 +1,4 @@
-# ChessOpeningFlex
+# Chess & Flex
 
 Construire son **répertoire d'ouvertures à partir de ses propres parties**, puis le réviser.
 
