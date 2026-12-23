@@ -47,7 +47,7 @@ export const paramToLine = (param: string | null): string[] =>
 /** Link to the explorer at a position. */
 export function explorerLink(line: string[]): string {
   const query = line.length > 0 ? `?line=${encodeURIComponent(lineToParam(line))}` : "";
-  return `/ouvertures${query}`;
+  return `/opening/ouvertures${query}`;
 }
 
 /** "+0.8", "-1.2", "#3": evaluation from White's side, in pawns. */

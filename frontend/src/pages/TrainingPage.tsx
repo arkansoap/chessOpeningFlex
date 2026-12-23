@@ -204,7 +204,7 @@ export default function TrainingPage() {
         >
           {totals && totals.white.entries + totals.black.entries === 0 ? (
             <>
-              Commence par choisir des coups dans <Link to="/repertoire?vue=outils">Répertoire › Outils</Link>.
+              Commence par choisir des coups dans <Link to="/opening/repertoire?vue=outils">Répertoire › Outils</Link>.
             </>
           ) : (
             <>

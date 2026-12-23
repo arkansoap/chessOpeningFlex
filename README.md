@@ -7,7 +7,11 @@ les coups que je répète et qui me coûtent, et m'aide à fixer un coup par pos
 sur téléphone, tablette et ordinateur, pour un seul joueur. Mise en ligne :
 [docs/DEPLOY.md](docs/DEPLOY.md).
 
-## Les cinq écrans
+## Les écrans
+
+Hors de l'accueil, tout ce qui touche aux ouvertures est regroupé dans le menu **Opening**, sous
+les adresses `/opening/…` (les anciennes adresses y renvoient). Les autres parties de l'app
+viendront s'y ajouter à côté.
 
 | Écran | Ce qu'on y fait |
 |---|---|
@@ -85,7 +89,10 @@ ailleurs : `API_TARGET=http://localhost:8031 npm run dev`.
 ### Trois largeurs d'écran
 
 L'interface a trois mises en page : téléphone (moins de 700 px), tablette (à partir de 700 px,
-l'échiquier à côté de son panneau) et ordinateur (à partir de 1100 px, navigation sur le côté).
+l'échiquier à côté de son panneau) et ordinateur (à partir de 1100 px, navigation sur le côté). Sur téléphone et tablette, la barre
+du bas montre les parties de l'app (Accueil, Opening) et les pages de la partie ouverte sont des
+onglets en haut de l'écran ; sur ordinateur, la barre latérale liste toutes les pages, groupées par
+partie.
 Tout écran ajouté ou modifié se vérifie à 390, 820 et 1280 px de large.
 
 ## Moteur

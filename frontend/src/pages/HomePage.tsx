@@ -105,20 +105,20 @@ export default function HomePage() {
 
       {total > 0 && (
         <div className="tiles">
-          <Link className="tile" to="/ouvertures">
+          <Link className="tile" to="/opening/ouvertures">
             <span className="tile__value">{total.toLocaleString("fr-FR")}</span>
             <span className="tile__label">
               parties · {summary.data?.by_color.white} avec les blancs, {summary.data?.by_color.black}{" "}
               avec les noirs
             </span>
           </Link>
-          <Link className="tile" to="/fuites">
+          <Link className="tile" to="/opening/fuites">
             <span className="tile__value">{(analysis.data?.total ?? 0) - pending}</span>
             <span className="tile__label">
               positions analysées{pending > 0 ? ` · ${pending} en attente` : ""}
             </span>
           </Link>
-          <Link className="tile" to="/entrainement">
+          <Link className="tile" to="/opening/entrainement">
             <span className="tile__value">{due}</span>
             <span className="tile__label">coups à réviser ou à apprendre</span>
           </Link>
@@ -179,8 +179,8 @@ export default function HomePage() {
           <p className="note">
             Dans ces nouvelles parties tu t'es écarté de ton répertoire{" "}
             {plural(Number(sync.job.result.deviations), "fois", "fois")} : ces coups sont revenus dans
-            l'<Link to="/entrainement">entraînement</Link>. Détail dans{" "}
-            <Link to="/repertoire?vue=parties">Répertoire › Dernières parties</Link>.
+            l'<Link to="/opening/entrainement">entraînement</Link>. Détail dans{" "}
+            <Link to="/opening/repertoire?vue=parties">Répertoire › Dernières parties</Link>.
           </p>
         )}
         {syncErrors.length > 0 && <p className="error">{syncErrors.join(" ; ")}</p>}
@@ -225,7 +225,7 @@ export default function HomePage() {
         <h2>2. Analyse du moteur</h2>
         <p className="muted">
           Stockfish évalue les positions d'ouverture que tu atteins au moins deux fois et les coups
-          que tu y répètes. C'est ce qui alimente <Link to="/fuites">Mes fuites</Link> et les
+          que tu y répètes. C'est ce qui alimente <Link to="/opening/fuites">Mes fuites</Link> et les
           évaluations de l'arbre. Chaque position n'est analysée qu'une fois.
         </p>
         {analysis.data && !analysis.data.engine_available ? (
@@ -261,22 +261,22 @@ export default function HomePage() {
       </section>
 
       <section className="card">
-        <h2>3. Construire et réviser</h2>
+        <h2>3. Opening : construire et réviser</h2>
         <ol className="steps">
           <li>
-            <Link to="/ouvertures">Mes ouvertures</Link> : ce que je joue le plus, et avec quels
+            <Link to="/opening/ouvertures">Mes ouvertures</Link> : ce que je joue le plus, et avec quels
             résultats.
           </li>
           <li>
-            <Link to="/fuites">Mes fuites</Link> : les coups que je répète et qui me coûtent, avec la
+            <Link to="/opening/fuites">Mes fuites</Link> : les coups que je répète et qui me coûtent, avec la
             correction.
           </li>
           <li>
-            <Link to="/repertoire">Répertoire</Link> : un brouillon tiré de mes parties, puis les
+            <Link to="/opening/repertoire">Répertoire</Link> : un brouillon tiré de mes parties, puis les
             trous à combler.
           </li>
           <li>
-            <Link to="/entrainement">Entraînement</Link> : quelques minutes par jour pour retenir
+            <Link to="/opening/entrainement">Entraînement</Link> : quelques minutes par jour pour retenir
             mes coups.
           </li>
         </ol>
