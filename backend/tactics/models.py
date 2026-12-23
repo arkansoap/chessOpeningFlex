@@ -56,3 +56,32 @@ class MissedTactic(models.Model):
 
     def __str__(self) -> str:
         return f"{self.played_san} au lieu de {self.best_san} (partie {self.game_id})"
+
+
+class Puzzle(models.Model):
+    """A missed tactic once checked deeper: an exercise when its solution is clear-cut,
+    or the reason it is not one (kept so that it is not checked again).
+
+    Keyed by the game and the move, not by the missed tactic itself: rebuilding the list
+    of missed tactics leaves the exercises, and later their review history, alone.
+    """
+
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="puzzles")
+    ply = models.IntegerField()
+    # The position I was to play in, and the solution from there: my move, the
+    # opponent's best reply, my move… ending on a move of mine.
+    fen = models.CharField(max_length=100)
+    moves_uci = models.TextField(blank=True, default="")
+    themes = models.JSONField(default=list)
+    valid = models.BooleanField(default=False)
+    reason = models.CharField(max_length=100, blank=True, default="")
+    depth = models.IntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "exercice"
+        verbose_name_plural = "exercices"
+        constraints = [models.UniqueConstraint(fields=["game", "ply"], name="uq_puzzle_game_ply")]
+
+    def __str__(self) -> str:
+        return f"Exercice partie {self.game_id}, demi-coup {self.ply}"

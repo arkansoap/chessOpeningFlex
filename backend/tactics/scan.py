@@ -1,9 +1,11 @@
-"""Scan of my games, position by position, for the tactics I missed.
+"""Scan of my games, position by position, for the tactics I missed, and the making of
+exercises out of them.
 
 A long job (hours for thousands of games): it goes from the most recent game to the
 oldest, and each game is saved as soon as it is scanned, so that a stop or a restart of
-the server only loses the game in progress. The engine has its own process, on one core
-by default, so that the app stays responsive meanwhile.
+the server only loses the game in progress. Each missed tactic is then checked deeper
+(tactics/puzzle.py) and becomes an exercise, or is set aside with the reason. The engine
+has its own process, on one core by default, so that the app stays responsive meanwhile.
 """
 
 import logging
@@ -12,7 +14,7 @@ from typing import Protocol
 import chess
 from django.conf import settings
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, QuerySet
 
 from analysis.engine import EngineService, engine_service
 from games.chess_utils import position_key
@@ -20,7 +22,9 @@ from games.models import Game
 from jobs import services as jobs
 
 from .detect import find_missed
-from .models import GameScan, MissedTactic
+from .models import GameScan, MissedTactic, Puzzle
+from .puzzle import solve
+from .themes import themes
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +38,8 @@ CACHE_LIMIT = 200_000
 class Engine(Protocol):
     def analyse(self, board: chess.Board, depth: int | None = None) -> dict: ...
 
+    def analyse_lines(self, board: chess.Board, depth: int, multipv: int = 1) -> list[dict]: ...
+
 
 def eligible_games() -> QuerySet[Game]:
     return (
@@ -45,6 +51,32 @@ def eligible_games() -> QuerySet[Game]:
 
 def pending_games() -> QuerySet[Game]:
     return eligible_games().filter(scan__isnull=True)
+
+
+def pending_candidates() -> QuerySet[MissedTactic]:
+    """Missed tactics not checked yet."""
+    checked = Puzzle.objects.filter(game=OuterRef("game"), ply=OuterRef("ply"))
+    return MissedTactic.objects.exclude(Exists(checked))
+
+
+def make_puzzle(missed: MissedTactic, engine: Engine, depth: int) -> Puzzle:
+    """Check a missed tactic deeper: an exercise, or the reason it is not one."""
+    solution = solve(chess.Board(missed.fen), engine, depth)
+    puzzle, _ = Puzzle.objects.update_or_create(
+        game_id=missed.game_id,
+        ply=missed.ply,
+        defaults={
+            "fen": missed.fen,
+            "moves_uci": " ".join(solution.moves),
+            "themes": themes(missed.fen, solution.moves, solution.continuation)
+            if solution.valid
+            else [],
+            "valid": solution.valid,
+            "reason": solution.reason,
+            "depth": depth,
+        },
+    )
+    return puzzle
 
 
 def scan_game(
@@ -97,26 +129,35 @@ def rebuild_missed() -> int:
     return total
 
 
-def run_scan(state: jobs.JobState, engine: Engine | None = None, depth: int | None = None) -> int:
-    """Scan every game not scanned yet. Returns how many were."""
+def run_scan(
+    state: jobs.JobState,
+    engine: Engine | None = None,
+    depth: int | None = None,
+    verify_depth: int | None = None,
+) -> int:
+    """Check the missed tactics found earlier, then scan every game not scanned yet and
+    check its missed tactics at once. Returns how many games were scanned."""
     depth = depth or settings.TACTICS_DEPTH
-    ids = list(pending_games().order_by("-played_at", "-id").values_list("id", flat=True))
-    total = eligible_games().count()
-    state.total = total
-    state.done = total - len(ids)
+    verify_depth = verify_depth or settings.TACTICS_VERIFY_DEPTH
     own = engine is None
     if engine is None:
         engine = EngineService(threads=settings.TACTICS_THREADS, hash_mb=settings.TACTICS_HASH_MB)
-    cache: dict[str, list] = {}
     scanned = 0
     try:
+        _check_candidates(state, engine, verify_depth)
+        ids = list(pending_games().order_by("-played_at", "-id").values_list("id", flat=True))
+        total = eligible_games().count()
+        state.total = total
+        state.done = total - len(ids)
+        cache: dict[str, list] = {}
         for game_id in ids:
             if state.stop_requested:
                 break
             game = Game.objects.filter(pk=game_id).first()
             if game is None:
                 continue
-            scan_game(game, engine, depth, cache)
+            for missed in scan_game(game, engine, depth, cache):
+                make_puzzle(missed, engine, verify_depth)
             scanned += 1
             state.done += 1
             state.message = f"{state.done} / {total} parties"
@@ -125,7 +166,26 @@ def run_scan(state: jobs.JobState, engine: Engine | None = None, depth: int | No
             engine.close()
     state.result["scanned"] = scanned
     state.result["missed"] = MissedTactic.objects.count()
+    state.result["puzzles"] = Puzzle.objects.filter(valid=True).count()
     return scanned
+
+
+def _check_candidates(state: jobs.JobState, engine: Engine, depth: int) -> None:
+    """The missed tactics of games scanned before exercises existed, or whose check
+    was interrupted."""
+    ids = list(
+        pending_candidates().order_by("-game__played_at", "ply").values_list("id", flat=True)
+    )
+    state.total = len(ids)
+    state.done = 0
+    for missed_id in ids:
+        if state.stop_requested:
+            return
+        missed = MissedTactic.objects.filter(pk=missed_id).first()
+        if missed is not None:
+            make_puzzle(missed, engine, depth)
+        state.done += 1
+        state.message = f"{state.done} / {len(ids)} occasions vérifiées"
 
 
 def start_scan() -> tuple[dict, bool]:
@@ -139,7 +199,8 @@ def scan_new_games() -> bool:
     if limit <= 0 or not engine_service.available:
         return False
     waiting = pending_games().count()
-    if waiting == 0 or waiting > limit:
+    # A backlog of missed tactics to check also waits for a run started by hand.
+    if waiting == 0 or waiting > limit or pending_candidates().count() > limit:
         return False
     _state, started = start_scan()
     return started

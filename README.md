@@ -20,7 +20,7 @@ les adresses `/opening/…` (les anciennes adresses y renvoient), et la tactique
 | **Mes fuites** | La liste des coups répétés que le moteur juge nettement inférieurs, les plus coûteux d'abord, avec la correction à mettre au répertoire. Une fuite corrigée passe dans l'onglet « Corrigées » ; rejouée en partie après la correction, elle revient en tête comme « rechute ». |
 | **Répertoire** | Mes répertoires (créer, renommer, supprimer avec « Gérer »), un à la fois ou tous ensemble : les trous (positions fréquentes sans coup choisi), les dernières parties avec l'endroit où elles quittent le répertoire, mes coups en arbre (ou en liste), d'où une branche se déplace ou se copie vers un autre répertoire, un brouillon tiré de ses parties, l'import / export PGN. |
 | **Entraînement** | Répétition espacée : la position s'affiche, on joue son coup. Les coups ratés en partie reviennent d'eux-mêmes. En option, le nom de l'ouverture atteinte sert d'indice. |
-| **Occasions manquées** (Tactique) | Stockfish passe en revue chaque coup de mes parties, hors bullet, et liste les moments où un coup gagnant (au moins deux pions, ou un mat) m'a échappé alors que le coup adverse venait de me le donner. Triées par ce que le coup joué a coûté, ou par date ; filtres couleur et cadence. L'analyse de toutes les parties se lance à la main (plusieurs heures, elle reprend où elle s'est arrêtée) ; les nouvelles parties sont ensuite analysées après chaque synchronisation. |
+| **Occasions manquées** (Tactique) | Stockfish passe en revue chaque coup de mes parties, hors bullet, et liste les moments où un coup gagnant (au moins deux pions, ou un mat) m'a échappé alors que le coup adverse venait de me le donner. Chaque occasion est revue plus en profondeur : quand mon coup était le seul bon, ou menait à un mat forcé, elle devient un exercice, avec sa solution (jusqu'à mon dernier coup forcé, ou le mat) et ses thèmes (mat en 1, 2, 3, fourchette, clouage, enfilade, attaque à la découverte, pièce non défendue, promotion) ; sinon la carte dit pourquoi. Triées par ce que le coup joué a coûté, ou par date ; filtres couleur, cadence et exercice. L'analyse de toutes les parties se lance à la main (plusieurs heures, elle reprend où elle s'est arrêtée) ; les nouvelles parties sont ensuite analysées après chaque synchronisation. |
 
 ## Principes
 
@@ -106,6 +106,12 @@ Tout écran ajouté ou modifié se vérifie à 390, 820 et 1280 px de large.
   profondeur 12, par un moteur à part sur un seul cœur. Les évaluations sont gardées partie par
   partie : après un changement de seuils (`backend/tactics/detect.py`),
   `python manage.py rebuild_missed` refait la liste sans relancer le moteur.
+- **Exercices tactiques (serveur).** Chaque occasion manquée est rejouée à profondeur 16 avec les
+  deux meilleurs coups à chaque étape (`backend/tactics/puzzle.py`) : l'exercice continue tant que
+  mon coup est le seul bon (environ un pion et demi d'écart) et s'arrête après mon dernier coup
+  forcé, au plus 8 coups. Un mat forcé est toujours un exercice, même s'il y a plusieurs façons
+  de mater : la solution est la ligne la plus courte du moteur. Les thèmes sont lus sur la solution et la suite
+  du moteur (`backend/tactics/themes.py`).
 - **Analyse en direct (navigateur).** Onglet « Moteur » de Mes ouvertures. La version
   multi-thread demande une page isolée (en-têtes `Cross-Origin-Opener-Policy` et
   `Cross-Origin-Embedder-Policy`, posés par Vite en développement et par nginx en production) ;
@@ -139,6 +145,7 @@ Elles se placent dans `.env` à la racine (modèle : `.env.example`), lu par Dja
 | `TACTICS_DEPTH` | `12` | Profondeur de la recherche des tactiques manquées. |
 | `TACTICS_THREADS` | `1` | Threads du moteur de cette recherche. |
 | `TACTICS_HASH_MB` | `64` | Sa table de hachage. |
+| `TACTICS_VERIFY_DEPTH` | `16` | Profondeur de la vérification qui fait d'une occasion manquée un exercice. |
 | `TACTICS_AUTO_SCAN_MAX` | `50` | Après une synchronisation, les parties en attente sont analysées d'elles-mêmes s'il n'y en a pas plus que ça (`0` : jamais). |
 | `MAX_INDEXED_PLIES` | `40` | Demi-coups indexés par partie dans l'arbre. |
 | `MAX_ANALYSED_PLIES` | `30` | Profondeur maximale des positions analysées. |

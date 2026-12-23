@@ -109,6 +109,36 @@ class EngineService:
             "depth": info.get("depth", depth),
         }
 
+    def analyse_lines(self, board: chess.Board, depth: int, multipv: int = 1) -> list[dict]:
+        """The `multipv` best moves of a position, best first, from the side to move.
+
+        Each line: {"cp", "mate", "uci", "pv_uci"}. Empty when the game is over.
+        """
+        if board.is_game_over():
+            return []
+        with self._lock:
+            engine = self._ensure()
+            try:
+                infos = engine.analyse(board, chess.engine.Limit(depth=depth), multipv=multipv)
+            except (chess.engine.EngineError, chess.engine.EngineTerminatedError) as exc:
+                self._engine = None
+                raise EngineUnavailable(f"Stockfish s'est arrêté : {exc}") from exc
+        lines = []
+        for info in infos:
+            pv = info.get("pv") or []
+            if not pv:
+                continue
+            score = info["score"].pov(board.turn)
+            lines.append(
+                {
+                    "cp": score.score(),
+                    "mate": score.mate(),
+                    "uci": pv[0].uci(),
+                    "pv_uci": " ".join(move.uci() for move in pv[:8]),
+                }
+            )
+        return lines
+
     def close(self) -> None:
         with self._lock:
             if self._engine is not None:

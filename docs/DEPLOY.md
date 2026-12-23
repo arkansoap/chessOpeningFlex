@@ -130,6 +130,8 @@ L'analyse en lot utilise un seul thread du moteur (`ANALYSIS_THREADS` dans `.env
 plus), comme la recherche des tactiques manquées (`TACTICS_THREADS`). Celle-ci se lance à la main
 depuis la page Tactique la première fois : plusieurs heures pour des milliers de parties, de
 préférence le soir ; un déploiement l'interrompt, il suffit de la relancer pour qu'elle reprenne.
+Chaque occasion trouvée y est aussi vérifiée pour en faire un exercice (une à trois secondes
+chacune).
 
 ## Sécurité
 

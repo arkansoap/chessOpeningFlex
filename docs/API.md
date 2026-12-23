@@ -95,9 +95,9 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 
 | Route | Rôle |
 |---|---|
-| `GET /tactics/status` | Moteur disponible ou non, parties concernées (toutes sauf le bullet), analysées, en attente, nombre de tactiques manquées, état de la tâche. |
-| `POST /tactics/scan` · `POST /tactics/scan/stop` | Analyse de mes parties, de la plus récente à la plus ancienne ; une partie analysée l'est pour de bon, la tâche reprend où elle s'est arrêtée. `503` sans moteur. |
-| `GET /tactics/missed` | Les tactiques que j'ai manquées : `color`, `time_class` (`blitz`, `rapid`, `classical`, `daily`), `sort` (`cost` : ce que mon coup a coûté en points d'espérance de gain, d'abord ; `recent` : les parties récentes d'abord), `limit` (défaut 30), `offset`. Renvoie `total` et `items` ; évaluations du point de vue de ma couleur. |
+| `GET /tactics/status` | Moteur disponible ou non, parties concernées (toutes sauf le bullet), analysées, en attente, nombre de tactiques manquées, `to_verify` (occasions pas encore vérifiées pour devenir un exercice), `puzzles` (exercices prêts), état de la tâche. |
+| `POST /tactics/scan` · `POST /tactics/scan/stop` | Vérifie d'abord les occasions en attente (exercice ou non), puis analyse mes parties, de la plus récente à la plus ancienne ; une partie analysée l'est pour de bon, la tâche reprend où elle s'est arrêtée. `503` sans moteur. |
+| `GET /tactics/missed` | Les tactiques que j'ai manquées : `color`, `time_class` (`blitz`, `rapid`, `classical`, `daily`), `sort` (`cost` : ce que mon coup a coûté en points d'espérance de gain, d'abord ; `recent` : les parties récentes d'abord), `exercise` (`true` : celles devenues exercice ; `false` : les autres), `limit` (défaut 30), `offset`. Renvoie `total` et `items` ; évaluations du point de vue de ma couleur. Chaque item porte `puzzle` : `null` tant qu'il n'est pas vérifié, sinon `valid`, `reason` (pourquoi ce n'est pas un exercice), `themes`, `moves_uci` (mon coup d'abord, jusqu'à mon dernier coup) et `solution_san`. |
 
 ## Entraînement
 

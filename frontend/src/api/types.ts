@@ -423,7 +423,35 @@ export interface TacticsStatus {
   scanned: number;
   pending: number;
   missed: number;
+  /** Missed tactics not yet checked deeper to become an exercise. */
+  to_verify: number;
+  /** Exercises ready. */
+  puzzles: number;
   job: JobState;
+}
+
+export type PuzzleTheme =
+  | "mate_in_1"
+  | "mate_in_2"
+  | "mate_in_3"
+  | "mate"
+  | "fork"
+  | "pin"
+  | "skewer"
+  | "discovered_attack"
+  | "hanging_piece"
+  | "promotion";
+
+/** The exercise a missed tactic became, or why it did not. */
+export interface Puzzle {
+  id: number;
+  valid: boolean;
+  /** Why it is not an exercise; empty when it is one. */
+  reason: string;
+  themes: PuzzleTheme[];
+  /** My move first, ending on my move. */
+  moves_uci: string[];
+  solution_san: string;
 }
 
 /** An evaluation from my side. */
@@ -449,6 +477,8 @@ export interface MissedTactic {
   played: MyEval;
   /** Expected points (0-100) my move gave away. */
   cost: number;
+  /** Null until the deeper check has run. */
+  puzzle: Puzzle | null;
   game: {
     id: number;
     platform: string;
@@ -472,4 +502,6 @@ export interface MissedFilters {
   color: Color | "";
   timeClass: string;
   sort: MissedSort;
+  /** Only the ones that became an exercise, or the others. */
+  exercise: "" | "yes" | "no";
 }

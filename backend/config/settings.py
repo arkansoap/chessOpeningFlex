@@ -153,6 +153,9 @@ ANALYSIS_HASH_MB = env_int("ANALYSIS_HASH_MB", 128)
 TACTICS_DEPTH = env_int("TACTICS_DEPTH", 12)
 TACTICS_THREADS = env_int("TACTICS_THREADS", 1)
 TACTICS_HASH_MB = env_int("TACTICS_HASH_MB", 64)
+# Each missed tactic is checked deeper, with the two best moves at every step, before it
+# becomes an exercise.
+TACTICS_VERIFY_DEPTH = env_int("TACTICS_VERIFY_DEPTH", 16)
 # After a sync, the new games are scanned on their own when there are no more than this
 # many games waiting (0 turns it off).
 TACTICS_AUTO_SCAN_MAX = env_int("TACTICS_AUTO_SCAN_MAX", 50)

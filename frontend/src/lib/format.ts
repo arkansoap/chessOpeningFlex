@@ -43,6 +43,20 @@ export const PLATFORM_LABELS: Record<string, string> = {
   pgn: "PGN",
 };
 
+/** Themes of a tactics exercise (backend: tactics/themes.py). */
+export const THEME_LABELS: Record<string, string> = {
+  mate_in_1: "Mat en 1",
+  mate_in_2: "Mat en 2",
+  mate_in_3: "Mat en 3",
+  mate: "Mat",
+  fork: "Fourchette",
+  pin: "Clouage",
+  skewer: "Enfilade",
+  discovered_attack: "Attaque à la découverte",
+  hanging_piece: "Pièce non défendue",
+  promotion: "Promotion",
+};
+
 /** Delay before the next review at each level of the spaced repetition (backend: repertoire/srs.py). */
 export const LEVEL_LABELS = ["à apprendre", "4 h", "1 j", "3 j", "1 sem.", "2 sem.", "1 mois", "3 mois", "6 mois"];
 

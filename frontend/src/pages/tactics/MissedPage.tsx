@@ -1,26 +1,33 @@
 import { useState } from "react";
 
 import { errorMessage } from "../../api/client";
-import type { MissedFilters, MissedTactic, MyEval, TacticsStatus } from "../../api/types";
+import type { MissedFilters, MissedTactic, MyEval, Puzzle, TacticsStatus } from "../../api/types";
 import MiniBoard from "../../components/MiniBoard";
 import { EmptyState, ErrorNote, JobProgress, PageHeader } from "../../components/common";
 import { useMissed, useRunScan, useStopScan, useTacticsStatus } from "../../hooks/useTactics";
 import { numberedMove, squaresOf } from "../../lib/chess";
-import { formatDate, PLATFORM_LABELS, plural, TIME_CLASS_LABELS } from "../../lib/format";
+import { formatDate, PLATFORM_LABELS, plural, THEME_LABELS, TIME_CLASS_LABELS } from "../../lib/format";
 
 const PAGE = 30;
-// Seconds per game measured on the server, to say how long a whole run takes.
-const SECONDS_PER_GAME = 3;
+// Seconds per game measured on the server, to say how long a whole run takes: the scan,
+// plus about one missed tactic every three games checked for an exercise.
+const SECONDS_PER_GAME = 3.5;
 
 const RESULTS: Record<string, string> = { win: "gagnée", draw: "nulle", loss: "perdue" };
 
 /**
  * "Occasions manquées": the moments of my games where a winning move was on the board
  * and I played another one. The engine scans every game once (all but bullet), in the
- * background; the list fills up as it goes.
+ * background; the list fills up as it goes. Each one is then checked deeper: when my
+ * move was the only good one, it becomes an exercise, with its solution and themes.
  */
 export default function MissedPage() {
-  const [filters, setFilters] = useState<MissedFilters>({ color: "", timeClass: "", sort: "cost" });
+  const [filters, setFilters] = useState<MissedFilters>({
+    color: "",
+    timeClass: "",
+    sort: "cost",
+    exercise: "",
+  });
   const [limit, setLimit] = useState(PAGE);
   const status = useTacticsStatus();
   const missed = useMissed(filters, limit);
@@ -56,6 +63,17 @@ export default function MissedPage() {
                 {TIME_CLASS_LABELS[tc]}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="filters__period">
+          Exercice
+          <select
+            value={filters.exercise}
+            onChange={(e) => update({ exercise: e.target.value as MissedFilters["exercise"] })}
+          >
+            <option value="">Toutes</option>
+            <option value="yes">Devenues exercice</option>
+            <option value="no">Écartées ou à vérifier</option>
           </select>
         </label>
         <label className="filters__period">
@@ -103,6 +121,7 @@ function ScanCard({ status }: { status: TacticsStatus }) {
   const run = useRunScan();
   const stop = useStopScan();
   const running = status.job?.status === "running";
+  const work = status.pending > 0 || status.to_verify > 0;
   const error = errorMessage(run.error ?? stop.error);
 
   if (!status.engine_available) {
@@ -118,14 +137,17 @@ function ScanCard({ status }: { status: TacticsStatus }) {
       <h2>Analyse de mes parties</h2>
       <p className="muted">
         Stockfish passe en revue chaque coup de mes parties, hors bullet, pour trouver les moments où un
-        coup gagnant m'a échappé. Une partie n'est analysée qu'une fois ; les nouvelles le sont après
-        chaque synchronisation.
+        coup gagnant m'a échappé. Chaque occasion est ensuite revue plus en profondeur : quand mon coup
+        était le seul bon, ou menait à un mat forcé, elle devient un exercice. Une partie n'est analysée qu'une fois ; les nouvelles
+        le sont après chaque synchronisation.
       </p>
       <p>
         <strong>
           {status.scanned} / {plural(status.eligible, "partie")}
         </strong>{" "}
-        analysées · {plural(status.missed, "occasion manquée", "occasions manquées")}
+        analysées · {plural(status.missed, "occasion manquée", "occasions manquées")} ·{" "}
+        <strong>{plural(status.puzzles, "exercice")}</strong>
+        {status.to_verify > 0 && ` · ${status.to_verify} à vérifier`}
       </p>
       {status.pending > 0 && !running && (
         <p className="muted">
@@ -138,14 +160,16 @@ function ScanCard({ status }: { status: TacticsStatus }) {
         <button
           type="button"
           className="btn btn--primary"
-          disabled={running || status.pending === 0 || run.isPending}
+          disabled={running || !work || run.isPending}
           onClick={() => run.mutate()}
         >
           {running
             ? "Analyse en cours…"
             : status.pending > 0
               ? `Analyser ${plural(status.pending, "partie")}`
-              : "Toutes mes parties sont analysées"}
+              : status.to_verify > 0
+                ? `Préparer ${plural(status.to_verify, "exercice")}`
+                : "Toutes mes parties sont analysées"}
         </button>
         {running && (
           <button type="button" className="btn btn--ghost" disabled={stop.isPending} onClick={() => stop.mutate()}>
@@ -193,7 +217,7 @@ function MissedCard({ item }: { item: MissedTactic }) {
           Il y avait <strong>{numberedMove(item.best_san, item.ply)}</strong> ({myEval(item.best)}){" "}
           <span className="muted">(−{Math.round(item.cost)} points d'espérance de gain)</span>.
         </p>
-        {item.pv_san && <p className="muted leak__pv">Suite : {item.pv_san}</p>}
+        <PuzzleInfo puzzle={item.puzzle} pv={item.pv_san} />
         {game.url && (
           <div className="actions">
             <a className="btn btn--ghost" href={game.url} target="_blank" rel="noreferrer">
@@ -203,6 +227,37 @@ function MissedCard({ item }: { item: MissedTactic }) {
         )}
       </div>
     </li>
+  );
+}
+
+/** What the deeper check made of it: an exercise, with its themes and solution, or not. */
+function PuzzleInfo({ puzzle, pv }: { puzzle: Puzzle | null; pv: string }) {
+  if (puzzle?.valid) {
+    return (
+      <div className="puzzle-info">
+        <div className="puzzle-info__themes">
+          <span className="tag tag--ok">exercice</span>
+          {puzzle.themes.length > 0 ? (
+            puzzle.themes.map((theme) => (
+              <span key={theme} className="tag">
+                {THEME_LABELS[theme] ?? theme}
+              </span>
+            ))
+          ) : (
+            <span className="tag">Autre</span>
+          )}
+        </div>
+        <p className="muted leak__pv">Solution : {puzzle.solution_san}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      {pv && <p className="muted leak__pv">Suite : {pv}</p>}
+      <p className="muted">
+        {puzzle ? `Pas un exercice : ${puzzle.reason}.` : "Pas encore vérifiée pour en faire un exercice."}
+      </p>
+    </>
   );
 }
 

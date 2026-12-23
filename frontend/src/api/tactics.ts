@@ -15,6 +15,7 @@ export const getMissed = (filters: MissedFilters, limit: number) =>
       color: filters.color,
       time_class: filters.timeClass,
       sort: filters.sort,
+      exercise: filters.exercise && filters.exercise === "yes",
       limit,
     },
   });
