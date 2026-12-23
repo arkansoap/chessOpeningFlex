@@ -491,6 +491,52 @@ export interface MissedTactic {
   };
 }
 
+/** An exercise to do, with the game it comes from. */
+export interface Exercise {
+  id: number;
+  /** The position where I am to play. */
+  fen: string;
+  my_color: Color;
+  /** My move first, the opponent's replies in between, ending on my move. */
+  moves_uci: string[];
+  solution_san: string;
+  themes: PuzzleTheme[];
+  /** The solution ends in mate: any move keeping a forced mate counts. */
+  mate: boolean;
+  /** The opponent's move that gave the chance, in UCI. */
+  last_move: string | null;
+  ply: number;
+  move_number: number;
+  /** What I played in the game instead. */
+  played_san: string | null;
+  srs_level: number;
+  is_new: boolean;
+  game: MissedTactic["game"];
+}
+
+/** The theme of a series: one of the themes, or "other" for the exercises with none. */
+export type ExerciseTheme = PuzzleTheme | "other";
+/** "due": the reviews that are due, then the new ones; "new"; "all". */
+export type ExerciseMode = "due" | "new" | "all";
+
+export interface ExerciseFilters {
+  theme: ExerciseTheme | "";
+  timeClass: string;
+  mode: ExerciseMode;
+}
+
+export interface NextExercise {
+  remaining: number;
+  counts: { due: number; new: number; total: number };
+  exercise: Exercise | null;
+}
+
+export interface AttemptResult {
+  id: number;
+  srs_level: number;
+  due_at: string;
+}
+
 export interface MissedPage {
   total: number;
   items: MissedTactic[];

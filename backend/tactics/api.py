@@ -12,8 +12,9 @@ from ninja.errors import HttpError
 from analysis.engine import engine_service
 from jobs import services as jobs
 
-from . import scan
+from . import scan, training
 from .models import MissedTactic, Puzzle
+from .schemas import AttemptIn
 
 router = Router()
 
@@ -84,6 +85,29 @@ def missed_tactics(
         "total": rows.count(),
         "items": [missed_dict(row, puzzles.get((row.game_id, row.ply))) for row in page],
     }
+
+
+@router.get("/puzzles/next", summary="The next exercise to do")
+def next_puzzle(
+    request: HttpRequest,
+    theme: str | None = None,
+    time_class: Literal["blitz", "rapid", "classical", "daily"] | None = None,
+    mode: Literal["due", "new", "all"] = "due",
+    exclude: int | None = None,
+):
+    """`theme`: one of the themes, or `other` for the exercises with none.
+    `mode`: `due` (the reviews that are due, then the new ones), `new`, `all`."""
+    if theme and theme not in training.THEME_FILTERS:
+        raise HttpError(422, f"Thème inconnu : {theme}.")
+    return training.next_puzzle(theme or None, time_class, mode, exclude)
+
+
+@router.post("/puzzles/{puzzle_id}/attempt", summary="Record a go at an exercise")
+def attempt_puzzle(request: HttpRequest, puzzle_id: int, payload: AttemptIn):
+    result = training.record(puzzle_id, payload.success, payload.slower)
+    if result is None:
+        raise HttpError(404, "Exercice introuvable.")
+    return result
 
 
 def puzzle_dict(puzzle: Puzzle) -> dict:

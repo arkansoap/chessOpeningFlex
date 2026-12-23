@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import GameScan, MissedTactic, Puzzle
+from .models import GameScan, MissedTactic, Puzzle, PuzzleAttempt
 
 
 @admin.register(GameScan)
@@ -17,6 +17,13 @@ class MissedTacticAdmin(admin.ModelAdmin):
 
 @admin.register(Puzzle)
 class PuzzleAdmin(admin.ModelAdmin):
-    list_display = ("game", "ply", "valid", "reason", "themes", "created_at")
+    list_display = ("game", "ply", "valid", "reason", "themes", "srs_level", "due_at", "reviews")
     list_filter = ("valid",)
     raw_id_fields = ("game",)
+
+
+@admin.register(PuzzleAttempt)
+class PuzzleAttemptAdmin(admin.ModelAdmin):
+    list_display = ("attempted_at", "puzzle", "success", "slower")
+    list_filter = ("success",)
+    raw_id_fields = ("puzzle",)

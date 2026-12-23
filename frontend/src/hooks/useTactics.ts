@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect } from "react";
 
 import * as tacticsApi from "../api/tactics";
-import type { JobState, MissedFilters, TacticsStatus } from "../api/types";
+import type { ExerciseFilters, JobState, MissedFilters, TacticsStatus } from "../api/types";
 import { tacticsKeys } from "./keys";
 import { pollWhileRunning, useJobEnd } from "./useJobEnd";
 
@@ -46,5 +46,36 @@ export function useMissed(filters: MissedFilters, limit: number) {
     queryKey: tacticsKeys.missed(filters, limit),
     queryFn: () => tacticsApi.getMissed(filters, limit),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** What the series is asking for; `n` grows by one at each exercise drawn. */
+export interface ExerciseDraw {
+  n: number;
+  filters: ExerciseFilters;
+  /** The exercise just done, not to get it again at once. */
+  exclude?: number;
+}
+
+/**
+ * The exercise of one draw, with the number of the draw. Drawn once, never refetched
+ * behind my back (same reasons as the opening training, see useQuestion).
+ */
+export function useExercise(draw: ExerciseDraw) {
+  return useQuery({
+    queryKey: tacticsKeys.exercise(draw.filters, draw.n),
+    queryFn: async () => ({ ...(await tacticsApi.getNextExercise(draw.filters, draw.exclude)), draw: draw.n }),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}
+
+export function useRecordAttempt() {
+  return useMutation({
+    mutationFn: ({ id, success, slower }: { id: number; success: boolean; slower?: boolean }) =>
+      tacticsApi.recordAttempt(id, success, slower),
   });
 }

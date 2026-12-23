@@ -57,6 +57,9 @@ export const THEME_LABELS: Record<string, string> = {
   promotion: "Promotion",
 };
 
+/** Delay before an exercise comes back, by level (backend: tactics/training.py). */
+export const EXERCISE_LEVEL_LABELS = ["", "3 j", "1 sem.", "2 sem.", "1 mois", "3 mois", "6 mois"];
+
 /** Delay before the next review at each level of the spaced repetition (backend: repertoire/srs.py). */
 export const LEVEL_LABELS = ["à apprendre", "4 h", "1 j", "3 j", "1 sem.", "2 sem.", "1 mois", "3 mois", "6 mois"];
 

@@ -13,7 +13,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import type { Mode, Scope } from "../api/training";
-import type { Color, Filters, MissedFilters } from "../api/types";
+import type { Color, ExerciseFilters, Filters, MissedFilters } from "../api/types";
 
 export const authKeys = {
   /** Who is signed in: read by the whole app (components/RequireAuth.tsx). */
@@ -65,6 +65,11 @@ export const tacticsKeys = {
   status: ["tactics", "status"] as const,
   missedAll: ["tactics", "missed"] as const,
   missed: (filters: MissedFilters, limit: number) => ["tactics", "missed", filters, limit] as const,
+  /**
+   * One draw of the exercise series. Outside "tactics" on purpose: the end of a scan
+   * refreshes everything under it, and must not swap the exercise being solved.
+   */
+  exercise: (filters: ExerciseFilters, n: number) => ["exercise", filters, n] as const,
 };
 
 export const trainingKeys = {

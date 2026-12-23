@@ -7,6 +7,7 @@ import LeaksPage from "./pages/LeaksPage";
 import TrainingPage from "./pages/TrainingPage";
 import ExplorerPage from "./pages/explorer/ExplorerPage";
 import RepertoirePage from "./pages/repertoire/RepertoirePage";
+import ExercisesPage from "./pages/tactics/ExercisesPage";
 import MissedPage from "./pages/tactics/MissedPage";
 
 interface NavPage {
@@ -44,6 +45,8 @@ const SECTIONS: Section[] = [
     // A flash.
     icon: "M13 2.5 4.5 13.5h6.5l-1 8 8.5-11h-6.5z",
     pages: [
+      // A light bulb.
+      { to: "/tactique/exercices", label: "Exercices", icon: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" },
       { to: "/tactique/occasions", label: "Occasions manquées", short: "Occasions", icon: "M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17zM12 3.5v4m0 9v4M3.5 12h4m9 0h4" },
     ],
   },
@@ -137,7 +140,8 @@ export default function App() {
           <Route path="/opening/fuites" element={<LeaksPage />} />
           <Route path="/opening/repertoire" element={<RepertoirePage />} />
           <Route path={TRAINING} element={<TrainingPage />} />
-          <Route path="/tactique" element={<Navigate to="/tactique/occasions" replace />} />
+          <Route path="/tactique" element={<Navigate to="/tactique/exercices" replace />} />
+          <Route path="/tactique/exercices" element={<ExercisesPage />} />
           <Route path="/tactique/occasions" element={<MissedPage />} />
           {Object.entries(MOVED).map(([from, to]) => (
             <Route key={from} path={from} element={<Moved to={to} />} />

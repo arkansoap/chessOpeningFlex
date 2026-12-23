@@ -77,6 +77,12 @@ class Puzzle(models.Model):
     reason = models.CharField(max_length=100, blank=True, default="")
     depth = models.IntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+    # Spaced repetition (tactics/training.py): level 0 is new or missed last time.
+    srs_level = models.IntegerField(default=0)
+    due_at = models.DateTimeField(null=True, blank=True)
+    last_reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviews = models.IntegerField(default=0)
+    lapses = models.IntegerField(default=0)
 
     class Meta:
         verbose_name = "exercice"
@@ -85,3 +91,20 @@ class Puzzle(models.Model):
 
     def __str__(self) -> str:
         return f"Exercice partie {self.game_id}, demi-coup {self.ply}"
+
+
+class PuzzleAttempt(models.Model):
+    """One go at an exercise, kept for the statistics by theme."""
+
+    puzzle = models.ForeignKey(Puzzle, on_delete=models.CASCADE, related_name="attempts")
+    attempted_at = models.DateTimeField(db_index=True)
+    success = models.BooleanField()
+    # Solved by a mate longer than the solution's.
+    slower = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "tentative d'exercice"
+        verbose_name_plural = "tentatives d'exercice"
+
+    def __str__(self) -> str:
+        return f"{self.attempted_at:%d/%m/%Y %H:%M} — {'réussi' if self.success else 'raté'}"
