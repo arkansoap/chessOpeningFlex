@@ -89,7 +89,7 @@ Une position se désigne par `line` (coups SAN depuis le départ, séparés par 
 
 | Route | Rôle |
 |---|---|
-| `GET /training/next` | Prochaine question. `color` (`white`, `black`, `any`), `mode` (`due`, `all`), `exclude` (coup à ne pas reposer tout de suite). |
+| `GET /training/next` | Prochaine question. `color` (`white`, `black`, `any`), `mode` (`due`, `all`), `exclude` (coup à ne pas reposer tout de suite). La question porte `opening` (nom et code ECO de la position avant mon coup, `null` sans nom), pour l'indice. |
 | `POST /training/answer` | Vérifie une réponse et replanifie le coup : `{"entry_id": 12, "move": "Nf3"}` ou `{"entry_id": 12, "reveal": true}`. |
 | `GET /training/stats` | Réponses par jour (jours du fuseau du serveur) et état de chaque répertoire. |
 

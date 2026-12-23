@@ -1178,6 +1178,9 @@ input[type="checkbox"] {
   background: var(--danger-soft);
   border-color: var(--danger);
 }
+.quiz__hint {
+  font-weight: 600;
+}
 .quiz__note {
   padding: 0.6rem 0.75rem;
   border-left: 3px solid var(--primary);

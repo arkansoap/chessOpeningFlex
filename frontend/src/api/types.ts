@@ -263,6 +263,8 @@ export interface Question {
   color: Color;
   fen: string;
   line: string[];
+  /** Name of the position before my move, for the hint; null at the start. */
+  opening: { name: string; eco: string } | null;
   srs_level: number;
   is_new: boolean;
 }

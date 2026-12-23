@@ -26,6 +26,16 @@ interface Answered {
 
 const SCOPE_KEY = "chessopeningflex.training.scope";
 
+const HINT_KEY = "chessopeningflex.training.hint";
+
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Not remembered, nothing more.
+  }
+}
+
 function storedScope(): Scope {
   const stored = localStorage.getItem(SCOPE_KEY);
   return stored === "white" || stored === "black" ? stored : "any";
@@ -62,12 +72,14 @@ export default function TrainingPage() {
   };
   const nextQuestion = () => advance({ exclude: question?.entry_id });
   const changeScope = (chosen: Scope) => {
-    try {
-      localStorage.setItem(SCOPE_KEY, chosen);
-    } catch {
-      // Not remembered, nothing more.
-    }
+    remember(SCOPE_KEY, chosen);
     advance({ scope: chosen });
+  };
+  // Off: blind review. On: the name of the opening reached, as a hint.
+  const [hint, setHint] = useState(() => localStorage.getItem(HINT_KEY) === "1");
+  const toggleHint = (on: boolean) => {
+    remember(HINT_KEY, on ? "1" : "0");
+    setHint(on);
   };
 
   const context = useMemo(() => (question ? positionOf(question.line) : null), [question]);
@@ -220,7 +232,22 @@ export default function TrainingPage() {
               )}
             </div>
             {entry?.comment && phase !== "asking" && <p className="quiz__note">{entry.comment}</p>}
+            {hint && (
+              <p className="quiz__hint">
+                {question.opening ? (
+                  <>
+                    {question.opening.name} <span className="muted">{question.opening.eco}</span>
+                  </>
+                ) : (
+                  <span className="muted">Position sans nom d'ouverture</span>
+                )}
+              </p>
+            )}
             <p className="leak__line">{numbered(question.line) || "Position de départ"}</p>
+            <label className="check">
+              <input type="checkbox" checked={hint} onChange={(e) => toggleHint(e.target.checked)} />
+              Indice : nom de l'ouverture
+            </label>
 
             <div className="actions">
               {phase === "asking" && (

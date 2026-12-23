@@ -106,3 +106,14 @@ def test_stats_group_answers_by_local_day_and_forget_old_ones():
     assert days[-1]["date"] == timezone.localdate().isoformat()
     RepertoireEntry.objects.filter(pk=entry.pk).update(srs_level=srs.LEARNED_LEVEL, reviews=4)
     assert srs.stats()["colors"]["white"]["learned"] == 1
+
+
+def test_the_opening_hint_names_the_position_before_my_move():
+    # After 3.Bb5 the position is the Ruy Lopez: the hint must stay on the knight move.
+    add("white", "e4 e5 Nf3 Nc6", "Bb5")
+    question = srs.next_question("white")["question"]
+    assert question["opening"]["name"] and "Ruy Lopez" not in question["opening"]["name"]
+    assert question["opening"]["eco"]
+    RepertoireEntry.objects.all().delete()
+    add("white", "", "e4")
+    assert srs.next_question("white")["question"]["opening"] is None

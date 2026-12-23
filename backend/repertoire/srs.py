@@ -14,6 +14,7 @@ from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
+from games import openings
 from games.models import COLORS
 
 from .models import RepertoireEntry, ReviewLog
@@ -71,13 +72,18 @@ def next_question(color: str | None, mode: str = "due", exclude: int | None = No
     if not candidates:
         return {"question": None, "remaining": 0}
     entry = candidates[0]
+    line = entry.line_san.split() if entry.line_san else []
+    # The name of the position BEFORE my move: the hint must not give the answer away,
+    # as "Ruy Lopez" would after 3.Bb5.
+    opening = openings.classify_line(line)
     return {
         "remaining": remaining,
         "question": {
             "entry_id": entry.id,
             "color": entry.repertoire.color,
             "fen": entry.fen,
-            "line": entry.line_san.split() if entry.line_san else [],
+            "line": line,
+            "opening": {"name": opening.name, "eco": opening.eco} if opening else None,
             "srs_level": entry.srs_level,
             "is_new": entry.reviews == 0,
         },
